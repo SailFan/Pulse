@@ -106,9 +106,19 @@ public class RunManager {
             String fqcn = writeScript(runDir, script);
 
             h.log.append("开始执行: mvn gatling:test -Dgatling.simulationClass=").append(fqcn).append('\n');
-            ProcessBuilder pb = new ProcessBuilder(
-                    mvnExec, "-q", "-f", runDir.resolve("pom.xml").toString(),
-                    "gatling:test", "-Dgatling.simulationClass=" + fqcn);
+            List<String> cmd = new ArrayList<>();
+            if (isWindows()) {
+                // Windows 上 mvn 是 mvn.cmd，需经 cmd /c 才能被找到
+                cmd.add("cmd");
+                cmd.add("/c");
+            }
+            cmd.add(mvnExec);
+            cmd.add("-q");
+            cmd.add("-f");
+            cmd.add(runDir.resolve("pom.xml").toString());
+            cmd.add("gatling:test");
+            cmd.add("-Dgatling.simulationClass=" + fqcn);
+            ProcessBuilder pb = new ProcessBuilder(cmd);
             pb.redirectErrorStream(true);
             h.process = pb.start();
 
@@ -252,6 +262,10 @@ public class RunManager {
             sb.append(".readTimeout(").append(req.readTimeoutMs()).append(")");
         }
         return sb.toString();
+    }
+
+    private static boolean isWindows() {
+        return System.getProperty("os.name").toLowerCase().contains("win");
     }
 
     private static String normalizeModel(String model) {
