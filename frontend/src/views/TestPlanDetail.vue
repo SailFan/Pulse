@@ -31,6 +31,51 @@
       </el-table>
     </el-card>
 
+    <el-card style="margin-top: 16px">
+      <template #header>执行结果</template>
+      <el-table :data="detail?.taskResults || []" stripe empty-text="暂无执行结果，点击右上角执行计划">
+        <el-table-column prop="taskName" label="执行名" min-width="140" show-overflow-tooltip />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag :type="statusType(row.status)">{{ statusText(row.status) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="结果" width="80">
+          <template #default="{ row }">
+            <el-tag v-if="row.assertionResult === 'PASS'" type="success" size="small">达标</el-tag>
+            <el-tag v-else-if="row.assertionResult === 'FAIL'" type="danger" size="small">未达标</el-tag>
+            <span v-else>-</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="concurrency" label="并发" width="70" />
+        <el-table-column label="总请求" width="90">
+          <template #default="{ row }">{{ row.totalRequests ?? '-' }}</template>
+        </el-table-column>
+        <el-table-column label="RPS" width="80">
+          <template #default="{ row }">{{ fmtNum(row.rps) }}</template>
+        </el-table-column>
+        <el-table-column label="平均(ms)" width="90">
+          <template #default="{ row }">{{ fmtNum(row.meanResponseTime) }}</template>
+        </el-table-column>
+        <el-table-column label="p95(ms)" width="90">
+          <template #default="{ row }">{{ fmtNum(row.p95) }}</template>
+        </el-table-column>
+        <el-table-column label="p99(ms)" width="90">
+          <template #default="{ row }">{{ fmtNum(row.p99) }}</template>
+        </el-table-column>
+        <el-table-column label="错误率" width="90">
+          <template #default="{ row }">{{ row.errorRate != null ? (row.errorRate * 100).toFixed(2) + '%' : '-' }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="140" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="primary" @click="$router.push(`/tasks/${row.taskId}`)">详情</el-button>
+            <el-button v-if="row.status === 'SUCCESS'" link type="success"
+              @click="$router.push(`/tasks/${row.taskId}/report`)">报告</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
     <el-dialog v-model="runVisible" title="执行测试计划" width="480px">
       <el-form :model="runForm" label-width="120px">
         <el-form-item label="压力模型" required>
@@ -59,7 +104,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
@@ -78,7 +123,13 @@ const runForm = reactive({ loadModel: 'CONCURRENT', concurrency: 100, durationSe
 const itemTypeText = (t: string) =>
   (({ PERF: '性能场景', API: '接口用例', UI: 'UI 用例' }) as Record<string, string>)[t] || t
 
+const statusText = (s: string) =>
+  (({ PENDING: '待排队', PREPARING: '准备中', RUNNING: '运行中', SUCCESS: '成功', FAILED: '失败', CANCELED: '已取消', TIMEOUT: '超时' }) as Record<string, string>)[s] || s
+const statusType = (s: string): any =>
+  (({ PENDING: 'info', PREPARING: 'info', RUNNING: 'primary', SUCCESS: 'success', FAILED: 'danger', CANCELED: 'info', TIMEOUT: 'warning' }) as Record<string, any>)[s] || 'info'
+
 const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString('zh-CN', { hour12: false }) : '-')
+const fmtNum = (v?: number) => (v == null ? '-' : v.toFixed(1))
 
 async function load() {
   loading.value = true
@@ -99,7 +150,7 @@ async function run() {
     const tasks = await api.runTestPlan(props.id, { ...runForm })
     ElMessage.success(`已提交 ${tasks.length} 个执行任务`)
     runVisible.value = false
-    router.push('/tasks')
+    load()
   } catch (e: any) {
     ElMessage.error(e.message || '执行失败')
   } finally {
@@ -107,5 +158,13 @@ async function run() {
   }
 }
 
-onMounted(load)
+let timer: number | undefined
+const hasRunning = () =>
+  (detail.value?.taskResults || []).some((t) => ['RUNNING', 'PENDING', 'PREPARING'].includes(t.status))
+
+onMounted(() => {
+  load()
+  timer = window.setInterval(() => { if (hasRunning()) load() }, 3000)
+})
+onUnmounted(() => window.clearInterval(timer))
 </script>

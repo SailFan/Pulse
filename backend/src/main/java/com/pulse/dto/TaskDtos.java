@@ -26,7 +26,8 @@ public final class TaskDtos {
             Integer stepDurationSeconds,
             String monitorBaseUrl,
             String monitorQueries,
-            String testDataId) {
+            String testDataId,
+            String testPlanId) {
     }
 
     public record TaskResponse(
@@ -55,6 +56,7 @@ public final class TaskDtos {
             Integer stepDurationSeconds,
             String monitorBaseUrl,
             String monitorQueries,
-            String testDataId) {
+            String testDataId,
+            String testPlanId) {
     }
 }

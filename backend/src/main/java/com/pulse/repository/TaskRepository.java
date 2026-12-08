@@ -13,4 +13,6 @@ public interface TaskRepository extends JpaRepository<Task, String> {
     List<Task> findByPlanIdOrderByCreatedAtAsc(String planId);
 
     long countByPlanId(String planId);
+
+    List<Task> findByTestPlanIdOrderByCreatedAtDesc(String testPlanId);
 }

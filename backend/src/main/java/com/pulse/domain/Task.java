@@ -108,6 +108,10 @@ public class Task {
     @Column(name = "test_data_id")
     private String testDataId;
 
+    /** 所属测试计划（跨类型编排）id，可空 */
+    @Column(name = "test_plan_id")
+    private String testPlanId;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

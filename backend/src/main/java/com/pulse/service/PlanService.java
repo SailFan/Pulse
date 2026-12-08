@@ -104,6 +104,11 @@ public class PlanService {
 
     /** 在计划下发起一次执行：脚本/环境/阈值继承计划，仅指定压力参数。 */
     public TaskResponse run(String id, CreateRunRequest req) {
+        return run(id, req, null);
+    }
+
+    /** 带测试计划归属的执行（供跨类型测试计划编排调用）。 */
+    public TaskResponse run(String id, CreateRunRequest req, String testPlanId) {
         Plan plan = planRepository.findById(id)
                 .orElseThrow(() -> ApiException.notFound("计划不存在: " + id));
         SubmitTaskRequest submit = new SubmitTaskRequest(
@@ -111,7 +116,7 @@ public class PlanService {
                 req.concurrency(), req.durationSeconds(), req.rampSeconds(), plan.getId(),
                 plan.getTargetP95(), plan.getTargetErrorRate(),
                 req.loadModel(), req.targetRps(), req.stepUsers(), req.stepDurationSeconds(),
-                plan.getMonitorBaseUrl(), plan.getMonitorQueries(), plan.getTestDataId());
+                plan.getMonitorBaseUrl(), plan.getMonitorQueries(), plan.getTestDataId(), testPlanId);
         return taskService.submit(submit);
     }
 

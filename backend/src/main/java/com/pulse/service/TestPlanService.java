@@ -2,6 +2,8 @@ package com.pulse.service;
 
 import com.pulse.common.ApiException;
 import com.pulse.domain.Plan;
+import com.pulse.domain.Report;
+import com.pulse.domain.Task;
 import com.pulse.domain.TestPlan;
 import com.pulse.domain.TestPlanItem;
 import com.pulse.dto.PlanDtos.CreateRunRequest;
@@ -11,7 +13,10 @@ import com.pulse.dto.TestPlanDtos.RunTestPlanRequest;
 import com.pulse.dto.TestPlanDtos.TestPlanDetail;
 import com.pulse.dto.TestPlanDtos.TestPlanItemResponse;
 import com.pulse.dto.TestPlanDtos.TestPlanResponse;
+import com.pulse.dto.TestPlanDtos.TestPlanResult;
 import com.pulse.repository.PlanRepository;
+import com.pulse.repository.ReportRepository;
+import com.pulse.repository.TaskRepository;
 import com.pulse.repository.TestPlanItemRepository;
 import com.pulse.repository.TestPlanRepository;
 import java.time.Instant;
@@ -29,7 +34,10 @@ public class TestPlanService {
     private final TestPlanRepository testPlanRepository;
     private final TestPlanItemRepository testPlanItemRepository;
     private final PlanRepository planRepository;
+    private final TaskRepository taskRepository;
+    private final ReportRepository reportRepository;
     private final PlanService planService;
+    private final TaskService taskService;
 
     public List<TestPlanResponse> list() {
         return testPlanRepository.findAllByOrderByCreatedAtDesc().stream().map(this::toResponse).toList();
@@ -39,8 +47,10 @@ public class TestPlanService {
         TestPlan tp = findById(id);
         List<TestPlanItemResponse> items = testPlanItemRepository.findByTestPlanIdOrderBySeqAsc(id).stream()
                 .map(this::toItemResponse).toList();
+        List<TestPlanResult> taskResults = taskRepository.findByTestPlanIdOrderByCreatedAtDesc(id).stream()
+                .map(this::toResult).toList();
         return new TestPlanDetail(tp.getId(), tp.getName(), tp.getDescription(),
-                tp.getCreatedAt(), tp.getUpdatedAt(), items);
+                tp.getCreatedAt(), tp.getUpdatedAt(), items, taskResults);
     }
 
     @Transactional
@@ -91,7 +101,7 @@ public class TestPlanService {
                     tp.getName() + " #" + (++i),
                     req.concurrency(), req.durationSeconds(), req.rampSeconds(),
                     req.loadModel(), null, null, null);
-            tasks.add(planService.run(item.getRefId(), runReq));
+            tasks.add(planService.run(item.getRefId(), runReq, tp.getId()));
         }
         return tasks;
     }
@@ -105,6 +115,19 @@ public class TestPlanService {
         int itemCount = testPlanItemRepository.findByTestPlanIdOrderBySeqAsc(tp.getId()).size();
         return new TestPlanResponse(tp.getId(), tp.getName(), tp.getDescription(),
                 itemCount, tp.getCreatedAt(), tp.getUpdatedAt());
+    }
+
+    private TestPlanResult toResult(Task t) {
+        Report r = reportRepository.findByTaskId(t.getId()).orElse(null);
+        return new TestPlanResult(t.getId(), t.getName(), t.getStatus().name(), t.getAssertionResult(),
+                t.getConcurrency(), t.getDurationSeconds(), t.getCreatedAt(),
+                r == null ? null : r.getTotalRequests(),
+                r == null ? null : r.getRps(),
+                r == null ? null : r.getMeanResponseTime(),
+                r == null ? null : r.getP50(),
+                r == null ? null : r.getP95(),
+                r == null ? null : r.getP99(),
+                r == null ? null : r.getErrorRate());
     }
 
     private TestPlanItemResponse toItemResponse(TestPlanItem item) {

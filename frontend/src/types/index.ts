@@ -130,6 +130,24 @@ export interface TestPlanDetail {
   createdAt: string
   updatedAt?: string
   items: TestPlanItemRef[]
+  taskResults: TestPlanResult[]
+}
+
+export interface TestPlanResult {
+  taskId: string
+  taskName: string
+  status: string
+  assertionResult?: string
+  concurrency: number
+  durationSeconds: number
+  createdAt: string
+  totalRequests?: number
+  rps?: number
+  meanResponseTime?: number
+  p50?: number
+  p95?: number
+  p99?: number
+  errorRate?: number
 }
 
 export interface TestPlanItemRef {

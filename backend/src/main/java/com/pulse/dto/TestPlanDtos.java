@@ -1,6 +1,5 @@
 package com.pulse.dto;
 
-import com.pulse.dto.TaskDtos.TaskResponse;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -33,7 +32,8 @@ public final class TestPlanDtos {
             String description,
             Instant createdAt,
             Instant updatedAt,
-            List<TestPlanItemResponse> items) {
+            List<TestPlanItemResponse> items,
+            List<TestPlanResult> taskResults) {
     }
 
     public record TestPlanItemResponse(
@@ -42,6 +42,24 @@ public final class TestPlanDtos {
             String refId,
             String refName,
             int seq) {
+    }
+
+    /** 测试计划下某次执行的结果（含报告关键指标）。 */
+    public record TestPlanResult(
+            String taskId,
+            String taskName,
+            String status,
+            String assertionResult,
+            int concurrency,
+            int durationSeconds,
+            Instant createdAt,
+            Long totalRequests,
+            Double rps,
+            Double meanResponseTime,
+            Double p50,
+            Double p95,
+            Double p99,
+            Double errorRate) {
     }
 
     /** 执行测试计划的统一压力参数（应用到所有性能场景）。 */

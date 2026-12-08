@@ -75,6 +75,7 @@ public class TaskService {
                 .monitorBaseUrl(req.monitorBaseUrl())
                 .monitorQueries(req.monitorQueries())
                 .testDataId(req.testDataId())
+                .testPlanId(req.testPlanId())
                 .status(TaskStatus.PENDING)
                 .concurrency(req.concurrency())
                 .durationSeconds(req.durationSeconds())
@@ -271,7 +272,7 @@ public class TaskService {
                 t.getPlanId(), t.getScriptVersion(), t.getTargetP95(), t.getTargetErrorRate(),
                 t.getAssertionResult(), t.getAssertionSummary(),
                 t.getLoadModel(), t.getTargetRps(), t.getStepUsers(), t.getStepDurationSeconds(),
-                t.getMonitorBaseUrl(), t.getMonitorQueries(), t.getTestDataId());
+                t.getMonitorBaseUrl(), t.getMonitorQueries(), t.getTestDataId(), t.getTestPlanId());
     }
 
     @PreDestroy
