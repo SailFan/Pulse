@@ -20,6 +20,8 @@ import com.pulse.repository.TaskRepository;
 import com.pulse.repository.TestPlanItemRepository;
 import com.pulse.repository.TestPlanRepository;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -91,6 +93,9 @@ public class TestPlanService {
     public List<TaskResponse> run(String id, RunTestPlanRequest req) {
         TestPlan tp = findById(id);
         List<TestPlanItem> items = testPlanItemRepository.findByTestPlanIdOrderBySeqAsc(id);
+        // 执行结果名称：测试计划名称 + 年月日时分秒（多场景时追加序号）
+        String ts = DateTimeFormatter.ofPattern("yyyyMMddHHmmss").format(LocalDateTime.now());
+        String baseName = tp.getName() + "-" + ts;
         List<TaskResponse> tasks = new ArrayList<>();
         int i = 0;
         for (TestPlanItem item : items) {
@@ -98,7 +103,7 @@ public class TestPlanService {
                 continue;
             }
             CreateRunRequest runReq = new CreateRunRequest(
-                    tp.getName() + " #" + (++i),
+                    baseName + " #" + (++i),
                     req.concurrency(), req.durationSeconds(), req.rampSeconds(),
                     req.loadModel(), null, null, null);
             tasks.add(planService.run(item.getRefId(), runReq, tp.getId()));
