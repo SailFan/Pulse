@@ -1,5 +1,6 @@
 import http from './http'
 import type {
+  DefectItem,
   EnvironmentItem,
   PlanDetail,
   PlanItem,
@@ -18,6 +19,14 @@ export const api = {
   getMeta: () => http.get<{ executorType: string }>('/meta').then((r) => r.data),
   switchExecutor: (executorType: string) =>
     http.post<{ executorType: string }>('/meta/executor', { executorType }).then((r) => r.data),
+
+  // 缺陷
+  listDefects: () => http.get<DefectItem[]>('/defects').then((r) => r.data),
+  createDefect: (data: { title: string; description?: string; severity: string; status?: string; relatedTaskId?: string }) =>
+    http.post<DefectItem>('/defects', data).then((r) => r.data),
+  updateDefect: (id: string, data: { title: string; description?: string; severity: string; status?: string; relatedTaskId?: string }) =>
+    http.put<DefectItem>(`/defects/${id}`, data).then((r) => r.data),
+  deleteDefect: (id: string) => http.delete(`/defects/${id}`).then((r) => r.data),
 
   // 脚本
   listScripts: () => http.get<ScriptItem[]>('/scripts').then((r) => r.data),

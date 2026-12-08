@@ -1,36 +1,46 @@
 <template>
   <el-container class="layout">
     <el-aside width="220px" class="aside">
-      <div class="logo">⚡ Pulse 压测平台</div>
-      <el-menu router :default-active="$route.path" class="menu" background-color="#1f2937"
-        text-color="#cbd5e1" active-text-color="#409eff">
-        <el-menu-item-group>
-          <template #title>压测执行</template>
-          <el-menu-item index="/plans">
-            <el-icon><Collection /></el-icon>
-            <span>测试计划</span>
-          </el-menu-item>
-          <el-menu-item index="/tasks">
-            <el-icon><List /></el-icon>
-            <span>任务看板</span>
-          </el-menu-item>
-        </el-menu-item-group>
-        <el-menu-item-group>
-          <template #title>资源管理</template>
-          <el-menu-item index="/scripts">
-            <el-icon><Document /></el-icon>
-            <span>脚本管理</span>
-          </el-menu-item>
-          <el-menu-item index="/environments">
+      <div class="logo">⚡ Pulse 测试平台</div>
+      <el-menu router :default-active="$route.path" :default-openeds="['perf', 'res']" class="menu"
+        background-color="#1f2937" text-color="#cbd5e1" active-text-color="#409eff">
+        <el-menu-item index="/test-plans">
+          <el-icon><Calendar /></el-icon>
+          <span>测试计划</span>
+        </el-menu-item>
+        <el-menu-item index="/api-tests">
+          <el-icon><Connection /></el-icon>
+          <span>接口测试</span>
+        </el-menu-item>
+        <el-sub-menu index="perf">
+          <template #title>
+            <el-icon><Odometer /></el-icon>
+            <span>性能测试</span>
+          </template>
+          <el-menu-item index="/plans">性能场景</el-menu-item>
+          <el-menu-item index="/tasks">任务看板</el-menu-item>
+        </el-sub-menu>
+        <el-menu-item index="/ui-tests">
+          <el-icon><Monitor /></el-icon>
+          <span>UI 测试</span>
+        </el-menu-item>
+        <el-menu-item index="/defects">
+          <el-icon><Warning /></el-icon>
+          <span>缺陷管理</span>
+        </el-menu-item>
+        <el-sub-menu index="res">
+          <template #title>
             <el-icon><Setting /></el-icon>
-            <span>环境管理</span>
-          </el-menu-item>
-        </el-menu-item-group>
+            <span>资源管理</span>
+          </template>
+          <el-menu-item index="/scripts">脚本管理</el-menu-item>
+          <el-menu-item index="/environments">环境管理</el-menu-item>
+        </el-sub-menu>
       </el-menu>
     </el-aside>
     <el-container>
       <el-header class="header">
-        <span class="title">Pulse 压测平台（MVP）</span>
+        <span class="title">Pulse 测试平台（MVP）</span>
         <el-select v-model="executorType" size="small" class="exec-select" @change="onExecutorChange">
           <el-option label="模拟模式 · stub" value="stub" />
           <el-option label="真实压测 · injector" value="http-injector" />
