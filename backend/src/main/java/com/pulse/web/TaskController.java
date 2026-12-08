@@ -7,6 +7,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -40,6 +41,11 @@ public class TaskController {
     @PostMapping("/{id}/stop")
     public TaskResponse stop(@PathVariable String id) {
         return taskService.stop(id);
+    }
+
+    @DeleteMapping("/{id}")
+    public void delete(@PathVariable String id) {
+        taskService.delete(id);
     }
 
     @GetMapping(value = "/{id}/logs", produces = "text/plain;charset=UTF-8")

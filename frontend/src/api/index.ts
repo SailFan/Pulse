@@ -1,7 +1,14 @@
 import http from './http'
 import type {
+  ApiCallResult,
+  ApiCollection,
+  ApiCollectionDetail,
+  ApiDefinition,
+  ApiRun,
+  ApiRunSummary,
   CredentialItem,
   EnvironmentItem,
+  InjectorItem,
   PlanDetail,
   PlanItem,
   ReportItem,
@@ -15,7 +22,9 @@ import type {
   TestPlanDetail,
   TestPlanItem,
   TimeSeriesPoint,
-  TrendPoint
+  TrendPoint,
+  UiCase,
+  UiRun
 } from '../types'
 
 export const api = {
@@ -27,9 +36,56 @@ export const api = {
   // 测试计划（跨类型编排）
   listTestPlans: () => http.get<TestPlanItem[]>('/test-plans').then((r) => r.data),
   getTestPlan: (id: string) => http.get<TestPlanDetail>(`/test-plans/${id}`).then((r) => r.data),
-  createTestPlan: (data: { name: string; description?: string; scenarioIds?: string[] }) =>
-    http.post<TestPlanItem>('/test-plans', data).then((r) => r.data),
+  createTestPlan: (data: {
+    name: string
+    description?: string
+    environmentId?: string
+    scenarioIds?: string[]
+    items?: { itemType: string; refId: string }[]
+  }) => http.post<TestPlanItem>('/test-plans', data).then((r) => r.data),
   deleteTestPlan: (id: string) => http.delete(`/test-plans/${id}`).then((r) => r.data),
+  scheduleTestPlan: (id: string, data: { enabled: boolean; cron?: string }) =>
+    http.put<TestPlanItem>(`/test-plans/${id}/schedule`, data).then((r) => r.data),
+
+  // 接口管理
+  listApiDefs: () => http.get<ApiDefinition[]>('/api-defs').then((r) => r.data),
+  getApiDef: (id: string) => http.get<ApiDefinition>(`/api-defs/${id}`).then((r) => r.data),
+  createApiDef: (data: Partial<ApiDefinition>) =>
+    http.post<ApiDefinition>('/api-defs', data).then((r) => r.data),
+  updateApiDef: (id: string, data: Partial<ApiDefinition>) =>
+    http.put<ApiDefinition>(`/api-defs/${id}`, data).then((r) => r.data),
+  deleteApiDef: (id: string) => http.delete(`/api-defs/${id}`).then((r) => r.data),
+  debugApiDef: (id: string, environmentId?: string) =>
+    http.post<ApiCallResult>(`/api-defs/${id}/debug`, null, { params: { environmentId } }).then((r) => r.data),
+
+  // 用例集合
+  listApiCollections: () => http.get<ApiCollection[]>('/api-collections').then((r) => r.data),
+  getApiCollection: (id: string) => http.get<ApiCollectionDetail>(`/api-collections/${id}`).then((r) => r.data),
+  createApiCollection: (data: { name: string; description?: string }) =>
+    http.post<ApiCollection>('/api-collections', data).then((r) => r.data),
+  updateApiCollection: (id: string, data: { name: string; description?: string }) =>
+    http.put<ApiCollection>(`/api-collections/${id}`, data).then((r) => r.data),
+  deleteApiCollection: (id: string) => http.delete(`/api-collections/${id}`).then((r) => r.data),
+  addApiCollectionItems: (id: string, apiIds: string[]) =>
+    http.post<ApiCollectionDetail>(`/api-collections/${id}/items`, { apiIds }).then((r) => r.data),
+  removeApiCollectionItem: (id: string, itemId: string) =>
+    http.delete(`/api-collections/${id}/items/${itemId}`).then((r) => r.data),
+  runApiCollection: (id: string, environmentId?: string) =>
+    http.post<ApiRun>(`/api-collections/${id}/run`, { environmentId }).then((r) => r.data),
+  listApiRuns: (collectionId?: string) =>
+    http.get<ApiRunSummary[]>('/api-collections/runs', { params: { collectionId } }).then((r) => r.data),
+
+  // UI 测试
+  listUiCases: () => http.get<UiCase[]>('/ui-cases').then((r) => r.data),
+  getUiCase: (id: string) => http.get<UiCase>(`/ui-cases/${id}`).then((r) => r.data),
+  createUiCase: (data: Partial<UiCase>) => http.post<UiCase>('/ui-cases', data).then((r) => r.data),
+  updateUiCase: (id: string, data: Partial<UiCase>) =>
+    http.put<UiCase>(`/ui-cases/${id}`, data).then((r) => r.data),
+  deleteUiCase: (id: string) => http.delete(`/ui-cases/${id}`).then((r) => r.data),
+  triggerUiCase: (id: string, data: { environmentId?: string; triggerType?: string }) =>
+    http.post<UiRun>(`/ui-cases/${id}/trigger`, data).then((r) => r.data),
+  listUiRuns: (caseId?: string) =>
+    http.get<UiRun[]>('/ui-cases/runs', { params: { caseId } }).then((r) => r.data),
 
   // 测试数据
   listTestData: () => http.get<TestDataItem[]>('/test-data').then((r) => r.data),
@@ -42,13 +98,23 @@ export const api = {
 
   // 凭证
   listCredentials: () => http.get<CredentialItem[]>('/credentials').then((r) => r.data),
-  createCredential: (data: { name: string; credentialType: string; username?: string; secret?: string; description?: string }) =>
+  createCredential: (data: { name: string; credentialType: string; username?: string; secret?: string; description?: string; endpoint?: string; model?: string }) =>
     http.post<CredentialItem>('/credentials', data).then((r) => r.data),
-  updateCredential: (id: string, data: { name: string; credentialType: string; username?: string; secret?: string; description?: string }) =>
+  updateCredential: (id: string, data: { name: string; credentialType: string; username?: string; secret?: string; description?: string; endpoint?: string; model?: string }) =>
     http.put<CredentialItem>(`/credentials/${id}`, data).then((r) => r.data),
   deleteCredential: (id: string) => http.delete(`/credentials/${id}`).then((r) => r.data),
-  runTestPlan: (id: string, data: { concurrency: number; durationSeconds: number; rampSeconds: number; loadModel?: string }) =>
+
+  // Injector
+  listInjectors: () => http.get<InjectorItem[]>('/injectors').then((r) => r.data),
+  createInjector: (data: { name: string; baseUrl: string }) =>
+    http.post<InjectorItem>('/injectors', data).then((r) => r.data),
+  updateInjector: (id: string, data: { name: string; baseUrl: string }) =>
+    http.put<InjectorItem>(`/injectors/${id}`, data).then((r) => r.data),
+  deleteInjector: (id: string) => http.delete(`/injectors/${id}`).then((r) => r.data),
+  runTestPlan: (id: string, data: { concurrency: number; durationSeconds: number; rampSeconds: number; loadModel?: string; environmentId?: string }) =>
     http.post<TaskItem[]>(`/test-plans/${id}/run`, data).then((r) => r.data),
+  aiAnalyzeTestPlan: (id: string, credentialId: string, taskIds?: string[]) =>
+    http.post<{ analysis: string }>(`/test-plans/${id}/ai-analyze`, { credentialId, taskIds }).then((r) => r.data),
 
   // 脚本
   listScripts: () => http.get<ScriptItem[]>('/scripts').then((r) => r.data),
@@ -57,6 +123,8 @@ export const api = {
     http.post<ScriptItem>('/scripts', data).then((r) => r.data),
   createScriptVersion: (id: string, data: { content: string; changeNote?: string }) =>
     http.post<ScriptItem>(`/scripts/${id}/versions`, data).then((r) => r.data),
+  bindScriptData: (id: string, data: { testDataId?: string; feederStrategy?: string }) =>
+    http.put<ScriptItem>(`/scripts/${id}/binding`, data).then((r) => r.data),
   listScriptVersions: (id: string) =>
     http.get<ScriptVersionItem[]>(`/scripts/${id}/versions`).then((r) => r.data),
 
@@ -105,6 +173,7 @@ export const api = {
     monitorQueries?: string
   }) => http.post<TaskItem>('/tasks', data).then((r) => r.data),
   stopTask: (id: string) => http.post<TaskItem>(`/tasks/${id}/stop`).then((r) => r.data),
+  deleteTask: (id: string) => http.delete(`/tasks/${id}`).then((r) => r.data),
   getTaskLogs: (id: string, tail = 0) =>
     http.get<string>(`/tasks/${id}/logs`, { params: { tail } }).then((r) => r.data),
 

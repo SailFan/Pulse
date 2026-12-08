@@ -72,6 +72,11 @@ public class InjectorMetricsCollector {
         return result;
     }
 
+    /** 宿主机内存总量。 */
+    public long memTotal() {
+        return hal.getMemory().getTotal();
+    }
+
     private static double clamp(double v) {
         if (v < 0) {
             return 0;

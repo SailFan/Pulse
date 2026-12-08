@@ -20,11 +20,21 @@
     <el-card v-if="report?.errors && report.errors.length > 0" style="margin-bottom: 16px">
       <template #header>失败请求明细</template>
       <el-table :data="report.errors" size="small" stripe>
-        <el-table-column prop="requestName" label="请求" min-width="160" show-overflow-tooltip />
-        <el-table-column prop="statusCode" label="状态码" width="100" />
-        <el-table-column prop="message" label="错误信息" min-width="220" show-overflow-tooltip />
-        <el-table-column prop="count" label="次数" width="90" />
+        <el-table-column label="分类" width="110">
+          <template #default="{ row }">
+            <el-tag size="small" :type="catType(row.category)">{{ catText(row.category) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="requestName" label="请求" min-width="150" show-overflow-tooltip />
+        <el-table-column prop="statusCode" label="状态码" width="90" />
+        <el-table-column prop="message" label="错误信息" min-width="200" show-overflow-tooltip />
+        <el-table-column prop="count" label="次数" width="80" />
       </el-table>
+    </el-card>
+
+    <el-card v-if="report?.errorTimeSeries && report.errorTimeSeries.length > 0" style="margin-bottom: 16px">
+      <template #header>错误随时间曲线</template>
+      <div ref="errChartEl" class="chart" />
     </el-card>
 
     <el-card v-if="timeSeries.length > 0" style="margin-bottom: 16px">
@@ -71,15 +81,22 @@ const chartEl = ref<HTMLDivElement>()
 const timeChartEl = ref<HTMLDivElement>()
 const sysChartEl = ref<HTMLDivElement>()
 const injChartEl = ref<HTMLDivElement>()
+const errChartEl = ref<HTMLDivElement>()
 let chart: echarts.ECharts | null = null
 let timeChart: echarts.ECharts | null = null
 let sysChart: echarts.ECharts | null = null
 let injChart: echarts.ECharts | null = null
+let errChart: echarts.ECharts | null = null
 
 const reportUrl = computed(() => api.reportHtmlUrl(props.id))
 const successRate = computed(() =>
   report.value ? ((1 - report.value.errorRate) * 100).toFixed(2) + '%' : '-'
 )
+const catText = (c: string) =>
+  (({ CLIENT_4XX: '4xx', SERVER_5XX: '5xx', CONNECT_TIMEOUT: '连接超时', CONNECTION: '连接失败', RESPONSE_TIMEOUT: '响应超时', ASSERTION: '断言失败', OTHER: '其他' }) as Record<string, string>)[c] || c
+const catType = (c: string): any =>
+  (({ CLIENT_4XX: 'warning', SERVER_5XX: 'danger', CONNECT_TIMEOUT: 'danger', CONNECTION: 'danger', RESPONSE_TIMEOUT: 'warning', ASSERTION: 'info', OTHER: 'info' }) as Record<string, any>)[c] || 'info'
+
 const injectorMetrics = computed(() =>
   systemMetrics.value.filter((m) => m.metric.startsWith('injector.'))
 )
@@ -140,6 +157,32 @@ function renderTimeChart() {
   })
 }
 
+function renderErrorChart() {
+  const ts = report.value?.errorTimeSeries || []
+  if (ts.length === 0) return
+  const byCat = new Map<string, Map<number, number>>()
+  for (const p of ts) {
+    if (!byCat.has(p.category)) byCat.set(p.category, new Map())
+    byCat.get(p.category)!.set(p.seq, p.count)
+  }
+  const seqs = [...new Set(ts.map((p) => p.seq))].sort((a, b) => a - b)
+  const categories = [...byCat.keys()]
+  if (!errChart && errChartEl.value) errChart = echarts.init(errChartEl.value)
+  errChart?.setOption({
+    tooltip: { trigger: 'axis' },
+    legend: { data: categories.map(catText) },
+    grid: { left: 60, right: 30, top: 40, bottom: 40 },
+    xAxis: { type: 'category', data: seqs.map(String), name: '秒' },
+    yAxis: { type: 'value', name: '错误数' },
+    series: categories.map((cat) => ({
+      name: catText(cat),
+      type: 'line',
+      smooth: true,
+      data: seqs.map((s) => byCat.get(cat)!.get(s) ?? 0)
+    }))
+  })
+}
+
 function renderSeriesChart(el: HTMLDivElement | undefined, chart: echarts.ECharts | null,
   series: SystemMetricSeries[], stripPrefix = false): echarts.ECharts | null {
   if (series.length === 0) return chart
@@ -166,6 +209,7 @@ const onResize = () => {
   timeChart?.resize()
   sysChart?.resize()
   injChart?.resize()
+  errChart?.resize()
 }
 
 onMounted(async () => {
@@ -178,6 +222,7 @@ onMounted(async () => {
     await nextTick()
     renderChart()
     renderTimeChart()
+    renderErrorChart()
     injChart = renderSeriesChart(injChartEl.value, injChart, injectorMetrics.value, true)
     sysChart = renderSeriesChart(sysChartEl.value, sysChart, appMetrics.value, false)
   } catch (e: any) {
@@ -193,6 +238,7 @@ onUnmounted(() => {
   timeChart?.dispose()
   sysChart?.dispose()
   injChart?.dispose()
+  errChart?.dispose()
 })
 </script>
 

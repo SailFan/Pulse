@@ -29,7 +29,10 @@ public final class ScriptDtos {
             int currentVersion,
             Instant createdAt,
             Instant updatedAt,
-            int contentLength) {
+            int contentLength,
+            String testDataId,
+            String testDataName,
+            String feederStrategy) {
     }
 
     public record ScriptDetail(
@@ -40,7 +43,14 @@ public final class ScriptDtos {
             String content,
             int currentVersion,
             Instant createdAt,
-            Instant updatedAt) {
+            Instant updatedAt,
+            String testDataId,
+            String testDataName,
+            String feederStrategy) {
+    }
+
+    /** 绑定/解绑脚本级测试数据。testDataId 为空表示不绑定。 */
+    public record BindDataRequest(String testDataId, String feederStrategy) {
     }
 
     public record ScriptVersionResponse(

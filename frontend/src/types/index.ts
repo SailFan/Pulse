@@ -7,6 +7,9 @@ export interface ScriptItem {
   createdAt: string
   updatedAt?: string
   contentLength: number
+  testDataId?: string
+  testDataName?: string
+  feederStrategy?: string
 }
 
 export interface ScriptDetail {
@@ -18,6 +21,9 @@ export interface ScriptDetail {
   currentVersion: number
   createdAt: string
   updatedAt?: string
+  testDataId?: string
+  testDataName?: string
+  feederStrategy?: string
 }
 
 export interface ScriptVersionItem {
@@ -93,6 +99,7 @@ export interface ReportItem {
   rps: number
   summaryText?: string
   errors?: ErrorDetail[]
+  errorTimeSeries?: ErrorTimePoint[]
   createdAt: string
 }
 
@@ -100,6 +107,19 @@ export interface ErrorDetail {
   requestName: string
   statusCode: string
   message: string
+  category: string
+  count: number
+}
+
+export interface ErrorCategoryStat {
+  category: string
+  count: number
+  ratio: number
+}
+
+export interface ErrorTimePoint {
+  seq: number
+  category: string
   count: number
 }
 
@@ -107,7 +127,12 @@ export interface TestPlanItem {
   id: string
   name: string
   description?: string
+  planType: string
+  environmentId?: string
   itemCount: number
+  scheduleEnabled: boolean
+  scheduleCron?: string
+  lastTriggeredAt?: string
   createdAt: string
   updatedAt?: string
 }
@@ -116,6 +141,11 @@ export interface TestPlanDetail {
   id: string
   name: string
   description?: string
+  planType: string
+  environmentId?: string
+  scheduleEnabled: boolean
+  scheduleCron?: string
+  lastTriggeredAt?: string
   createdAt: string
   updatedAt?: string
   items: TestPlanItemRef[]
@@ -137,6 +167,23 @@ export interface TestPlanResult {
   p95?: number
   p99?: number
   errorRate?: number
+  errorCategories: ErrorCategoryStat[]
+}
+
+export interface InjectorItem {
+  id: string
+  name: string
+  baseUrl: string
+  status: string
+  lastHeartbeat?: string
+  systemCpu?: number
+  processCpu?: number
+  memUsedBytes?: number
+  memTotalBytes?: number
+  netRxBps?: number
+  netTxBps?: number
+  openFiles?: number
+  createdAt: string
 }
 
 export interface TestPlanItemRef {
@@ -174,6 +221,8 @@ export interface CredentialItem {
   username?: string
   hasSecret: boolean
   description?: string
+  endpoint?: string
+  model?: string
   createdAt: string
   updatedAt?: string
 }
@@ -251,4 +300,117 @@ export interface SystemMetricPoint {
 export interface SystemMetricSeries {
   metric: string
   points: SystemMetricPoint[]
+}
+
+// ------------------------------ 接口测试 ------------------------------
+
+export interface ApiDefinition {
+  id: string
+  name: string
+  method: string
+  path: string
+  description?: string
+  headers?: string
+  queryParams?: string
+  body?: string
+  createdAt: string
+  updatedAt?: string
+}
+
+export interface ApiCollection {
+  id: string
+  name: string
+  description?: string
+  itemCount: number
+  createdAt: string
+  updatedAt?: string
+}
+
+export interface ApiCollectionItemRef {
+  id: string
+  apiId: string
+  name: string
+  method: string
+  path: string
+  seq: number
+}
+
+export interface ApiCollectionDetail {
+  id: string
+  name: string
+  description?: string
+  items: ApiCollectionItemRef[]
+  createdAt: string
+  updatedAt?: string
+}
+
+export interface ApiCallResult {
+  name: string
+  method: string
+  path: string
+  status?: number
+  durationMs: number
+  passed: boolean
+  error?: string
+  responseSnippet?: string
+}
+
+export interface ApiRun {
+  id: string
+  collectionId: string
+  collectionName: string
+  environmentId?: string
+  status: string
+  total: number
+  passed: number
+  failed: number
+  durationMs: number
+  results: ApiCallResult[]
+  createdAt: string
+}
+
+export interface ApiRunSummary {
+  id: string
+  collectionId: string
+  collectionName: string
+  environmentId?: string
+  status: string
+  total: number
+  passed: number
+  failed: number
+  durationMs: number
+  createdAt: string
+}
+
+// ------------------------------ UI 测试 ------------------------------
+
+export interface UiCase {
+  id: string
+  name: string
+  description?: string
+  browser: string
+  steps?: string
+  stepCount: number
+  ciWebhook?: string
+  ciEnabled: boolean
+  createdAt: string
+  updatedAt?: string
+}
+
+export interface UiStep {
+  action: string
+  selector?: string
+  value?: string
+  timeout?: number
+}
+
+export interface UiRun {
+  id: string
+  caseId: string
+  caseName: string
+  status: string
+  triggerType: string
+  message?: string
+  createdAt: string
+  updatedAt?: string
 }

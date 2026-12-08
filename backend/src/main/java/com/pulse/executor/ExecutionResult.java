@@ -12,23 +12,27 @@ public record ExecutionResult(
         String reportHtml,
         List<Sample> samples,
         List<SystemMetricSample> systemMetrics,
-        List<ErrorDetail> errors) {
+        List<ErrorDetail> errors,
+        List<ErrorTimePoint> errorTimeSeries) {
 
-    /** 便捷构造：无时序采样、无系统指标、无失败明细。 */
     public ExecutionResult(boolean success, String failureReason, Metrics metrics, String reportHtml) {
-        this(success, failureReason, metrics, reportHtml, List.of(), List.of(), List.of());
+        this(success, failureReason, metrics, reportHtml, List.of(), List.of(), List.of(), List.of());
     }
 
-    /** 便捷构造：带时序采样、无系统指标、无失败明细。 */
     public ExecutionResult(boolean success, String failureReason, Metrics metrics, String reportHtml,
                            List<Sample> samples) {
-        this(success, failureReason, metrics, reportHtml, samples, List.of(), List.of());
+        this(success, failureReason, metrics, reportHtml, samples, List.of(), List.of(), List.of());
     }
 
-    /** 便捷构造：带时序采样与系统指标、无失败明细。 */
     public ExecutionResult(boolean success, String failureReason, Metrics metrics, String reportHtml,
                            List<Sample> samples, List<SystemMetricSample> systemMetrics) {
-        this(success, failureReason, metrics, reportHtml, samples, systemMetrics, List.of());
+        this(success, failureReason, metrics, reportHtml, samples, systemMetrics, List.of(), List.of());
+    }
+
+    public ExecutionResult(boolean success, String failureReason, Metrics metrics, String reportHtml,
+                           List<Sample> samples, List<SystemMetricSample> systemMetrics,
+                           List<ErrorDetail> errors) {
+        this(success, failureReason, metrics, reportHtml, samples, systemMetrics, errors, List.of());
     }
 
     public record Metrics(
@@ -59,7 +63,11 @@ public record ExecutionResult(
     public record SystemMetricSample(int seq, String metric, double value) {
     }
 
-    /** 失败请求明细（按请求名 + 状态码 + 错误信息聚合）。 */
-    public record ErrorDetail(String requestName, String statusCode, String message, long count) {
+    /** 失败请求明细（带错误分类）。 */
+    public record ErrorDetail(String requestName, String statusCode, String message, String category, long count) {
+    }
+
+    /** 错误随时间采样点（某秒某分类的错误数）。 */
+    public record ErrorTimePoint(int seq, String category, long count) {
     }
 }

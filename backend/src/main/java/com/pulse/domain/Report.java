@@ -51,6 +51,10 @@ public class Report {
     @Column(columnDefinition = "TEXT")
     private String errors;
 
+    /** 错误随时间时序（JSON 数组） */
+    @Column(name = "error_time_series", columnDefinition = "TEXT")
+    private String errorTimeSeries;
+
     /** 原生报告 HTML 落盘路径 */
     private String reportPath;
 

@@ -19,5 +19,6 @@ public record RunRequest(
         Integer stepUsers,
         Integer stepDurationSeconds,
         String testDataContent,
-        String testDataFormat) {
+        String testDataFormat,
+        String feederStrategy) {
 }

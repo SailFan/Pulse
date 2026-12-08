@@ -1,6 +1,7 @@
 package com.pulse.executor;
 
 import com.pulse.executor.ExecutionResult.Metrics;
+import com.pulse.service.InjectorService;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,20 +23,24 @@ import org.springframework.web.client.RestTemplate;
 public class HttpInjectorExecutor implements InjectorExecutor {
 
     private final RestTemplate rest;
-    private final String baseUrl;
+    private final String defaultBaseUrl;
+    private final InjectorService injectorService;
 
     public HttpInjectorExecutor(RestTemplateBuilder builder,
-                                @Value("${pulse.injector.base-url}") String baseUrl) {
+                                @Value("${pulse.injector.base-url}") String defaultBaseUrl,
+                                InjectorService injectorService) {
         this.rest = builder
                 .setConnectTimeout(Duration.ofSeconds(5))
                 .setReadTimeout(Duration.ofSeconds(30))
                 .build();
-        this.baseUrl = baseUrl;
+        this.defaultBaseUrl = defaultBaseUrl;
+        this.injectorService = injectorService;
     }
 
     @Override
     @SuppressWarnings("unchecked")
     public ExecutionResult execute(RunRequest req, RunContext ctx) {
+        String baseUrl = injectorService.resolveBaseUrl(defaultBaseUrl);
         Map<String, Object> body = new HashMap<>();
         body.put("scriptContent", req.scriptContent());
         body.put("scriptLang", req.scriptLang());
@@ -52,6 +57,7 @@ public class HttpInjectorExecutor implements InjectorExecutor {
         body.put("stepDurationSeconds", req.stepDurationSeconds());
         body.put("testDataContent", req.testDataContent());
         body.put("testDataFormat", req.testDataFormat());
+        body.put("feederStrategy", req.feederStrategy());
 
         Map<String, Object> start = rest.postForObject(baseUrl + "/api/run", body, Map.class);
         if (start == null || start.get("runId") == null) {
@@ -91,7 +97,8 @@ public class HttpInjectorExecutor implements InjectorExecutor {
                         return new ExecutionResult(false, "报告拉取失败", null, null);
                     }
                     return new ExecutionResult(true, null, toMetrics(report),
-                            String.valueOf(report.get("html")), List.of(), toSystemMetrics(report), toErrors(report));
+                            String.valueOf(report.get("html")), List.of(), toSystemMetrics(report),
+                            toErrors(report), toErrorTimeSeries(report));
                 }
                 String reason = status.get("failureReason") == null ? st : String.valueOf(status.get("failureReason"));
                 return new ExecutionResult(false, reason, null, null);
@@ -154,7 +161,24 @@ public class HttpInjectorExecutor implements InjectorExecutor {
             String name = m.get("requestName") == null ? "" : String.valueOf(m.get("requestName"));
             String code = m.get("statusCode") == null ? "" : String.valueOf(m.get("statusCode"));
             String msg = m.get("message") == null ? "" : String.valueOf(m.get("message"));
-            list.add(new ExecutionResult.ErrorDetail(name, code, msg, (long) num(m, "count")));
+            String cat = m.get("category") == null ? "OTHER" : String.valueOf(m.get("category"));
+            list.add(new ExecutionResult.ErrorDetail(name, code, msg, cat, (long) num(m, "count")));
+        }
+        return list;
+    }
+
+    private List<ExecutionResult.ErrorTimePoint> toErrorTimeSeries(Map<String, Object> report) {
+        List<ExecutionResult.ErrorTimePoint> list = new ArrayList<>();
+        Object raw = report.get("errorTimeSeries");
+        if (!(raw instanceof List<?> items)) {
+            return list;
+        }
+        for (Object o : items) {
+            if (!(o instanceof Map<?, ?> m)) {
+                continue;
+            }
+            String cat = m.get("category") == null ? "OTHER" : String.valueOf(m.get("category"));
+            list.add(new ExecutionResult.ErrorTimePoint((int) num(m, "seq"), cat, (long) num(m, "count")));
         }
         return list;
     }

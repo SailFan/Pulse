@@ -13,7 +13,9 @@ public final class CredentialDtos {
             @NotBlank(message = "凭证类型不能为空") String credentialType,
             String username,
             String secret,
-            String description) {
+            String description,
+            String endpoint,
+            String model) {
     }
 
     /** 对外响应不返回 secret 明文，仅告知是否已设置。 */
@@ -24,6 +26,8 @@ public final class CredentialDtos {
             String username,
             boolean hasSecret,
             String description,
+            String endpoint,
+            String model,
             Instant createdAt,
             Instant updatedAt) {
     }

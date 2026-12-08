@@ -24,15 +24,21 @@ public final class ReportDtos {
             double rps,
             String summaryText,
             List<ErrorDetail> errors,
+            List<ErrorTimePoint> errorTimeSeries,
             Instant createdAt) {
     }
 
-    /** 失败请求明细。 */
+    /** 失败请求明细（带错误分类）。 */
     public record ErrorDetail(
             String requestName,
             String statusCode,
             String message,
+            String category,
             long count) {
+    }
+
+    /** 错误随时间采样点。 */
+    public record ErrorTimePoint(int seq, String category, long count) {
     }
 
     /** 时序采样点：第 seq 秒的即时状态。 */

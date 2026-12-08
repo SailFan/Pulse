@@ -43,6 +43,12 @@ public class Credential {
 
     private String description;
 
+    /** AI 服务路径（如 https://api.moonshot.cn/v1/chat/completions），仅 AI 凭证使用 */
+    private String endpoint;
+
+    /** AI 模型（如 moonshot-v1-8k），仅 AI 凭证使用 */
+    private String model;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

@@ -34,6 +34,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -103,6 +104,14 @@ public class TaskService {
         return tail > 0 ? logService.tail(id, tail) : logService.get(id);
     }
 
+    @Transactional
+    public void delete(String taskId) {
+        Task task = taskRepository.findById(taskId)
+                .orElseThrow(() -> ApiException.notFound("任务不存在: " + taskId));
+        reportService.deleteByTaskId(taskId);
+        taskRepository.delete(task);
+    }
+
     public TaskResponse stop(String id) {
         Task task = taskRepository.findById(id)
                 .orElseThrow(() -> ApiException.notFound("任务不存在: " + id));
@@ -138,19 +147,27 @@ public class TaskService {
             String headers = buildHeaders(env);
             String testDataContent = null;
             String testDataFormat = null;
-            if (task.getTestDataId() != null && !task.getTestDataId().isBlank()) {
-                TestData td = testDataRepository.findById(task.getTestDataId()).orElse(null);
+            // 计划/任务指定的数据优先；未指定时回退到脚本级绑定
+            String effectiveDataId = task.getTestDataId();
+            boolean fromScript = false;
+            if (effectiveDataId == null || effectiveDataId.isBlank()) {
+                effectiveDataId = script.getTestDataId();
+                fromScript = true;
+            }
+            if (effectiveDataId != null && !effectiveDataId.isBlank()) {
+                TestData td = testDataRepository.findById(effectiveDataId).orElse(null);
                 if (td != null) {
                     testDataContent = td.getContent();
                     testDataFormat = td.getDataType();
-                    ctx.log("已加载测试数据「" + td.getName() + "」用于参数化。");
+                    ctx.log("已加载测试数据「" + td.getName() + "」用于参数化"
+                            + (fromScript ? "（脚本绑定）" : "（计划指定）") + "。");
                 }
             }
             RunRequest runReq = new RunRequest(taskId, script.getContent(), script.getLang().name(),
                     env.getBaseUrl(), headers, env.getConnectTimeoutMs(), env.getReadTimeoutMs(),
                     task.getLoadModel(), task.getConcurrency(), task.getDurationSeconds(), task.getRampSeconds(),
                     task.getTargetRps(), task.getStepUsers(), task.getStepDurationSeconds(),
-                    testDataContent, testDataFormat);
+                    testDataContent, testDataFormat, script.getFeederStrategy());
 
             AtomicBoolean monitorStop = new AtomicBoolean(false);
             Thread monitorThread = monitorCollector.start(taskId, task.getMonitorBaseUrl(),
@@ -178,7 +195,7 @@ public class TaskService {
             } else {
                 task.setStatus(TaskStatus.SUCCESS);
                 reportService.save(taskId, result.metrics(), result.reportHtml(), result.samples(),
-                        result.systemMetrics(), result.errors());
+                        result.systemMetrics(), result.errors(), result.errorTimeSeries());
                 evaluateAssertions(task, result.metrics());
                 ctx.log("任务完成，报告已生成。");
             }

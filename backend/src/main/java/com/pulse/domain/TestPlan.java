@@ -32,6 +32,22 @@ public class TestPlan {
     @Column(columnDefinition = "TEXT")
     private String description;
 
+    /** 接口 / UI 计划执行时使用的环境（性能场景各自用计划内场景的环境）。 */
+    @Column(name = "environment_id")
+    private String environmentId;
+
+    /** 是否启用定时任务（仅接口 / UI 类型计划可用）。 */
+    @Column(name = "schedule_enabled")
+    private Boolean scheduleEnabled;
+
+    /** 定时表达式（Spring 5 段 Cron，如 0 2 * * *）。 */
+    @Column(name = "schedule_cron")
+    private String scheduleCron;
+
+    /** 上次由定时器触发的时间，用于去重。 */
+    @Column(name = "last_triggered_at")
+    private Instant lastTriggeredAt;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

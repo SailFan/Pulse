@@ -30,6 +30,8 @@ public class CredentialService {
                 .username(req.username())
                 .secret(req.secret())
                 .description(req.description())
+                .endpoint(req.endpoint())
+                .model(req.model())
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
@@ -46,6 +48,8 @@ public class CredentialService {
             c.setSecret(req.secret());
         }
         c.setDescription(req.description());
+        c.setEndpoint(req.endpoint());
+        c.setModel(req.model());
         c.setUpdatedAt(Instant.now());
         return toResponse(credentialRepository.save(c));
     }
@@ -67,6 +71,7 @@ public class CredentialService {
     private CredentialResponse toResponse(Credential c) {
         boolean hasSecret = c.getSecret() != null && !c.getSecret().isBlank();
         return new CredentialResponse(c.getId(), c.getName(), c.getCredentialType(),
-                c.getUsername(), hasSecret, c.getDescription(), c.getCreatedAt(), c.getUpdatedAt());
+                c.getUsername(), hasSecret, c.getDescription(),
+                c.getEndpoint(), c.getModel(), c.getCreatedAt(), c.getUpdatedAt());
     }
 }

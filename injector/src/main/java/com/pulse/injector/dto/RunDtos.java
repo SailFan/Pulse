@@ -22,7 +22,8 @@ public final class RunDtos {
             Integer stepUsers,
             Integer stepDurationSeconds,
             String testDataContent,
-            String testDataFormat) {
+            String testDataFormat,
+            String feederStrategy) {
     }
 
     public record RunStatus(
@@ -43,11 +44,19 @@ public final class RunDtos {
             long openFiles) {
     }
 
-    /** 失败请求明细（按请求名 + 状态码 + 错误信息聚合）。 */
+    /** 失败请求明细（按请求名 + 状态码 + 错误信息聚合，带错误分类）。 */
     public record ErrorDetail(
             String requestName,
             String statusCode,
             String message,
+            String category,
+            long count) {
+    }
+
+    /** 错误随时间采样点（某秒某分类的错误数）。 */
+    public record ErrorTimePoint(
+            int seq,
+            String category,
             long count) {
     }
 
@@ -67,6 +76,7 @@ public final class RunDtos {
             double rps,
             String html,
             List<InjectorMetricPoint> injectorMetrics,
-            List<ErrorDetail> errors) {
+            List<ErrorDetail> errors,
+            List<ErrorTimePoint> errorTimeSeries) {
     }
 }

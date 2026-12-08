@@ -2,7 +2,7 @@
   <el-container class="layout">
     <el-aside width="220px" class="aside">
       <div class="logo">⚡ Pulse 测试平台</div>
-      <el-menu router :default-active="$route.path" :default-openeds="['exec', 'res']" class="menu"
+      <el-menu router :default-active="$route.path" :default-openeds="['exec', 'api', 'res']" class="menu"
         background-color="#1f2937" text-color="#cbd5e1" active-text-color="#409eff">
         <el-menu-item index="/tasks">
           <el-icon><List /></el-icon>
@@ -12,12 +12,19 @@
           <el-icon><Calendar /></el-icon>
           <span>测试计划</span>
         </el-menu-item>
+        <el-sub-menu index="api">
+          <template #title>
+            <el-icon><Connection /></el-icon>
+            <span>接口测试</span>
+          </template>
+          <el-menu-item index="/interfaces">接口管理</el-menu-item>
+          <el-menu-item index="/collections">用例集合</el-menu-item>
+        </el-sub-menu>
         <el-sub-menu index="exec">
           <template #title>
             <el-icon><VideoPlay /></el-icon>
             <span>测试执行</span>
           </template>
-          <el-menu-item index="/api-tests">接口测试</el-menu-item>
           <el-menu-item index="/plans">性能测试</el-menu-item>
           <el-menu-item index="/ui-tests">UI 测试</el-menu-item>
         </el-sub-menu>
@@ -30,6 +37,7 @@
           <el-menu-item index="/environments">环境管理</el-menu-item>
           <el-menu-item index="/test-data">测试数据管理</el-menu-item>
           <el-menu-item index="/credentials">凭证管理</el-menu-item>
+          <el-menu-item index="/injectors">Injector 管理</el-menu-item>
         </el-sub-menu>
       </el-menu>
     </el-aside>

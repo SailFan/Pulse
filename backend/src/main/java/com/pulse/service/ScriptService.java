@@ -3,6 +3,8 @@ package com.pulse.service;
 import com.pulse.common.ApiException;
 import com.pulse.domain.Script;
 import com.pulse.domain.ScriptVersion;
+import com.pulse.domain.TestData;
+import com.pulse.dto.ScriptDtos.BindDataRequest;
 import com.pulse.dto.ScriptDtos.CreateScriptRequest;
 import com.pulse.dto.ScriptDtos.CreateVersionRequest;
 import com.pulse.dto.ScriptDtos.ScriptDetail;
@@ -11,6 +13,7 @@ import com.pulse.dto.ScriptDtos.ScriptVersionDetail;
 import com.pulse.dto.ScriptDtos.ScriptVersionResponse;
 import com.pulse.repository.ScriptRepository;
 import com.pulse.repository.ScriptVersionRepository;
+import com.pulse.repository.TestDataRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -24,6 +27,11 @@ public class ScriptService {
 
     private final ScriptRepository scriptRepository;
     private final ScriptVersionRepository scriptVersionRepository;
+    private final TestDataRepository testDataRepository;
+
+    /** 取数策略白名单，默认 CIRCULAR。 */
+    private static final java.util.Set<String> STRATEGIES =
+            java.util.Set.of("QUEUE", "CIRCULAR", "RANDOM", "SHUFFLE");
 
     public List<ScriptResponse> list() {
         return scriptRepository.findAll().stream().map(this::toResponse).toList();
@@ -34,7 +42,37 @@ public class ScriptService {
                 .orElseThrow(() -> ApiException.notFound("脚本不存在: " + id));
         return new ScriptDetail(s.getId(), s.getName(), s.getDescription(),
                 s.getLang().name(), s.getContent(), currentVersion(s),
-                s.getCreatedAt(), s.getUpdatedAt());
+                s.getCreatedAt(), s.getUpdatedAt(),
+                s.getTestDataId(), testDataName(s.getTestDataId()), strategy(s.getFeederStrategy()));
+    }
+
+    /** 绑定或解绑脚本级测试数据。testDataId 为空表示解绑。 */
+    @Transactional
+    public ScriptResponse bindData(String id, BindDataRequest req) {
+        Script s = scriptRepository.findById(id)
+                .orElseThrow(() -> ApiException.notFound("脚本不存在: " + id));
+        String rawDataId = req.testDataId();
+        String dataId = (rawDataId == null || rawDataId.isBlank()) ? null : rawDataId;
+        if (dataId != null) {
+            TestData td = testDataRepository.findById(dataId)
+                    .orElseThrow(() -> ApiException.badRequest("测试数据不存在: " + dataId));
+            if (!"CSV".equalsIgnoreCase(td.getDataType()) && !"JSON".equalsIgnoreCase(td.getDataType())) {
+                throw ApiException.badRequest("仅支持绑定 CSV / JSON 测试数据");
+            }
+        }
+        String strategy = req.feederStrategy();
+        if (strategy != null && !strategy.isBlank()) {
+            strategy = strategy.trim().toUpperCase();
+            if (!STRATEGIES.contains(strategy)) {
+                throw ApiException.badRequest("不支持的取数策略: " + req.feederStrategy());
+            }
+        } else {
+            strategy = "CIRCULAR";
+        }
+        s.setTestDataId(dataId);
+        s.setFeederStrategy(dataId == null ? null : strategy);
+        s.setUpdatedAt(Instant.now());
+        return toResponse(scriptRepository.save(s));
     }
 
     @Transactional
@@ -125,6 +163,18 @@ public class ScriptService {
     private ScriptResponse toResponse(Script s) {
         return new ScriptResponse(s.getId(), s.getName(), s.getDescription(),
                 s.getLang().name(), currentVersion(s), s.getCreatedAt(), s.getUpdatedAt(),
-                s.getContent().length());
+                s.getContent().length(),
+                s.getTestDataId(), testDataName(s.getTestDataId()), strategy(s.getFeederStrategy()));
+    }
+
+    private String testDataName(String testDataId) {
+        if (testDataId == null || testDataId.isBlank()) {
+            return null;
+        }
+        return testDataRepository.findById(testDataId).map(TestData::getName).orElse(null);
+    }
+
+    private static String strategy(String s) {
+        return s == null || s.isBlank() ? "CIRCULAR" : s;
     }
 }

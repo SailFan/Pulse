@@ -51,7 +51,13 @@
         </el-form-item>
         <el-form-item label="密钥">
           <el-input v-model="form.secret" type="password" show-password
-            :placeholder="editing ? '留空表示不修改' : '密码 / Token / Key'" />
+            :placeholder="editing ? '留空表示不修改' : '密码 / Token / API Key'" />
+        </el-form-item>
+        <el-form-item label="AI 路径">
+          <el-input v-model="form.endpoint" placeholder="AI 凭证用，如 https://api.moonshot.cn/v1/chat/completions（可选）" />
+        </el-form-item>
+        <el-form-item label="AI 模型">
+          <el-input v-model="form.model" placeholder="如 moonshot-v1-8k（可选）" />
         </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="form.description" placeholder="可选" />
@@ -76,7 +82,7 @@ const loading = ref(false)
 const visible = ref(false)
 const editing = ref<string | null>(null)
 
-const form = reactive({ name: '', credentialType: 'TOKEN', username: '', secret: '', description: '' })
+const form = reactive({ name: '', credentialType: 'TOKEN', username: '', secret: '', description: '', endpoint: '', model: '' })
 
 const typeText = (t: string) =>
   (({ BASIC: '账号密码', TOKEN: 'Token', APIKEY: 'API Key', CERT: '证书' }) as Record<string, string>)[t] || t
@@ -84,13 +90,13 @@ const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString('zh-CN', { hou
 
 function openCreate() {
   editing.value = null
-  Object.assign(form, { name: '', credentialType: 'TOKEN', username: '', secret: '', description: '' })
+  Object.assign(form, { name: '', credentialType: 'TOKEN', username: '', secret: '', description: '', endpoint: '', model: '' })
   visible.value = true
 }
 
 function openEdit(row: CredentialItem) {
   editing.value = row.id
-  Object.assign(form, { name: row.name, credentialType: row.credentialType, username: row.username || '', secret: '', description: row.description || '' })
+  Object.assign(form, { name: row.name, credentialType: row.credentialType, username: row.username || '', secret: '', description: row.description || '', endpoint: row.endpoint || '', model: row.model || '' })
   visible.value = true
 }
 
@@ -109,7 +115,9 @@ async function save() {
     credentialType: form.credentialType,
     username: form.username || undefined,
     secret: form.secret || undefined,
-    description: form.description || undefined
+    description: form.description || undefined,
+    endpoint: form.endpoint || undefined,
+    model: form.model || undefined
   }
   if (editing.value) {
     await api.updateCredential(editing.value, payload)

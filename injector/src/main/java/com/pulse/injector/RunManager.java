@@ -3,6 +3,7 @@ package com.pulse.injector;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pulse.injector.dto.RunDtos.ErrorDetail;
+import com.pulse.injector.dto.RunDtos.ErrorTimePoint;
 import com.pulse.injector.dto.RunDtos.InjectorMetricPoint;
 import com.pulse.injector.dto.RunDtos.RunReport;
 import com.pulse.injector.dto.RunDtos.RunRequest;
@@ -100,6 +101,7 @@ public class RunManager {
         try {
             Files.createDirectories(runDir.resolve("src/test/scala"));
             copyTemplate(runDir);
+            writeGatlingConf(runDir, req);
 
             String dataFile = writeTestData(runDir, req);
             String script = injectPlaceholders(req, dataFile);
@@ -186,10 +188,33 @@ public class RunManager {
                 .replace("__INJECTION__", buildInjection(req))
                 .replace("__PROTOCOL_CONFIG__", buildProtocolConfig(req))
                 .replace("__DATA_FILE__", dataFile == null ? "" : dataFile)
+                // 整段 feeder 声明：绑定数据 -> csv("data.csv").circular；未绑定 -> 空迭代器（feed 为空操作）
+                .replace("__FEEDER__", feederExpr(dataFile, req.feederStrategy()))
                 // 兼容旧模板占位符
                 .replace("__CONCURRENCY__", String.valueOf(req.concurrency()))
                 .replace("__RAMP_SECONDS__", String.valueOf(req.rampSeconds()))
                 .replace("__DURATION_SECONDS__", String.valueOf(req.durationSeconds()));
+    }
+
+    /** 生成脚本中 {@code val feeder = __FEEDER__} 的表达式。 */
+    private static String feederExpr(String dataFile, String strategy) {
+        if (dataFile == null || dataFile.isBlank()) {
+            // 未绑定数据：用永不耗尽的空 Map 迭代器，feed 动作为空操作（Gatling 不允许 feed 空迭代器）
+            return "Iterator.continually(Map.empty[String, Any])";
+        }
+        String fn = dataFile.toLowerCase().endsWith(".json") ? "jsonFile" : "csv";
+        return fn + "(\"" + dataFile + "\")." + normalizeStrategy(strategy);
+    }
+
+    private static String normalizeStrategy(String strategy) {
+        if (strategy == null || strategy.isBlank()) {
+            return "circular";
+        }
+        String s = strategy.trim().toLowerCase();
+        return switch (s) {
+            case "queue", "circular", "random", "shuffle" -> s;
+            default -> "circular";
+        };
     }
 
     /** 将测试数据写入临时工程的 resources 目录，返回文件名（供脚本 csv("...") 引用）。 */
@@ -240,7 +265,7 @@ public class RunManager {
         }
     }
 
-    /** 生成额外的 http 协议配置：自定义请求头 + 连接/读超时。 */
+    /** 生成额外的 http 协议配置：自定义请求头。超时走 gatling.conf（Gatling 3.10 的 HttpProtocolBuilder 无超时 DSL）。 */
     private String buildProtocolConfig(RunRequest req) {
         StringBuilder sb = new StringBuilder();
         if (req.headers() != null && !req.headers().isBlank()) {
@@ -255,13 +280,30 @@ public class RunManager {
                 // headers JSON 非法则忽略
             }
         }
+        return sb.toString();
+    }
+
+    /** 写入 per-run 的 gatling.conf，配置 AHC 连接/读取超时。 */
+    private void writeGatlingConf(Path runDir, RunRequest req) {
+        if (req.connectTimeoutMs() == null && req.readTimeoutMs() == null) {
+            return;
+        }
+        StringBuilder sb = new StringBuilder("gatling {\n  http {\n    ahc {\n");
         if (req.connectTimeoutMs() != null) {
-            sb.append(".connectTimeout(").append(req.connectTimeoutMs()).append(")");
+            sb.append("      connectTimeout = ").append(req.connectTimeoutMs()).append('\n');
         }
         if (req.readTimeoutMs() != null) {
-            sb.append(".readTimeout(").append(req.readTimeoutMs()).append(")");
+            sb.append("      readTimeout = ").append(req.readTimeoutMs()).append('\n');
+            sb.append("      requestTimeout = ").append(req.readTimeoutMs()).append('\n');
         }
-        return sb.toString();
+        sb.append("    }\n  }\n}\n");
+        try {
+            Path resources = runDir.resolve("src/test/resources");
+            Files.createDirectories(resources);
+            Files.writeString(resources.resolve("gatling.conf"), sb.toString(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            // 写入失败不阻断执行（超时配置不生效而已）
+        }
     }
 
     private static boolean isWindows() {
@@ -316,44 +358,102 @@ public class RunManager {
 
         String html = Files.readString(reportRoot.resolve("index.html"), StandardCharsets.UTF_8);
         double rps = total / (double) durationSeconds;
-        List<ErrorDetail> errors = collectErrors(reportRoot);
+        ErrorAnalysis ea = analyzeErrors(reportRoot);
         return new RunReport(runId, min, mean, p50, p90, p95, p99, max,
-                total, ok, ko, errorRate, rps, html, injectorMetrics, errors);
+                total, ok, ko, errorRate, rps, html, injectorMetrics, ea.errors(), ea.timeSeries());
     }
 
-    /** 解析 simulation.log，按「请求名 + 状态码 + 错误信息」聚合失败请求明细。 */
-    private List<ErrorDetail> collectErrors(Path reportRoot) {
+    private record ErrorAnalysis(List<ErrorDetail> errors, List<ErrorTimePoint> timeSeries) {
+    }
+
+    /** 解析 simulation.log，错误分类 + 按秒聚合错误时序。 */
+    private ErrorAnalysis analyzeErrors(Path reportRoot) {
         Path log = reportRoot.resolve("simulation.log");
         if (!Files.exists(log)) {
-            return List.of();
+            return new ErrorAnalysis(List.of(), List.of());
         }
-        Map<String, Long> count = new HashMap<>();
-        Map<String, String[]> meta = new HashMap<>();
+        Map<String, Long> detailCount = new HashMap<>();
+        Map<String, String[]> detailMeta = new HashMap<>();
+        List<Long> koTs = new ArrayList<>();
+        List<String> koCats = new ArrayList<>();
+        long[] minTs = {Long.MAX_VALUE};
         try (Stream<String> lines = Files.lines(log, StandardCharsets.UTF_8)) {
             lines.forEach(line -> {
                 String[] p = line.split("\t");
-                // REQUEST 行：0=REQUEST, 4=请求名, 7=状态(OK/KO), 8=状态码, 9=错误信息
-                if (p.length < 9 || !"REQUEST".equals(p[0]) || !"KO".equals(p[7])) {
+                // REQUEST 行：4=请求名, 5=开始时间戳, 7=状态, 8=状态码, 9=错误信息
+                if (p.length < 9 || !"REQUEST".equals(p[0])) {
+                    return;
+                }
+                long ts;
+                try {
+                    ts = Long.parseLong(p[5].trim());
+                } catch (Exception e) {
+                    return;
+                }
+                if (ts < minTs[0]) {
+                    minTs[0] = ts;
+                }
+                if (!"KO".equals(p[7])) {
                     return;
                 }
                 String requestName = p[4];
                 String statusCode = p[8];
                 String message = p.length > 9 ? p[9] : "";
+                String category = classifyError(statusCode, message);
                 String key = requestName + "\u0000" + statusCode + "\u0000" + message;
-                count.merge(key, 1L, Long::sum);
-                meta.putIfAbsent(key, new String[]{requestName, statusCode, message});
+                detailCount.merge(key, 1L, Long::sum);
+                detailMeta.putIfAbsent(key, new String[]{requestName, statusCode, message, category});
+                koTs.add(ts);
+                koCats.add(category);
             });
         } catch (IOException e) {
-            return List.of();
+            return new ErrorAnalysis(List.of(), List.of());
         }
-        return count.entrySet().stream()
+        List<ErrorDetail> errors = detailCount.entrySet().stream()
                 .sorted((a, b) -> Long.compare(b.getValue(), a.getValue()))
                 .limit(50)
                 .map(e -> {
-                    String[] m = meta.get(e.getKey());
-                    return new ErrorDetail(m[0], m[1], m[2], e.getValue());
+                    String[] m = detailMeta.get(e.getKey());
+                    return new ErrorDetail(m[0], m[1], m[2], m[3], e.getValue());
                 })
                 .toList();
+        long base = minTs[0] == Long.MAX_VALUE ? 0 : minTs[0];
+        Map<String, Map<Integer, Long>> tsAgg = new HashMap<>();
+        for (int i = 0; i < koTs.size(); i++) {
+            int seq = (int) ((koTs.get(i) - base) / 1000);
+            tsAgg.computeIfAbsent(koCats.get(i), k -> new HashMap<>()).merge(seq, 1L, Long::sum);
+        }
+        List<ErrorTimePoint> timeSeries = new ArrayList<>();
+        tsAgg.forEach((cat, m) -> m.forEach((seq, c) -> timeSeries.add(new ErrorTimePoint(seq, cat, c))));
+        timeSeries.sort((a, b) -> Integer.compare(a.seq(), b.seq()));
+        return new ErrorAnalysis(errors, timeSeries);
+    }
+
+    /** 错误分类：4xx / 5xx / 连接类 / 响应超时 / 断言失败 / 其他。 */
+    private static String classifyError(String statusCode, String message) {
+        if (statusCode != null && !statusCode.isBlank()) {
+            if (statusCode.startsWith("4")) {
+                return "CLIENT_4XX";
+            }
+            if (statusCode.startsWith("5")) {
+                return "SERVER_5XX";
+            }
+        }
+        String m = message == null ? "" : message.toLowerCase();
+        if (m.contains("check") && m.contains("fail")) {
+            return "ASSERTION";
+        }
+        if (m.contains("timeout")) {
+            if (m.contains("connect") || m.contains("connection")) {
+                return "CONNECT_TIMEOUT";
+            }
+            return "RESPONSE_TIMEOUT";
+        }
+        if (m.contains("connect") || m.contains("refused") || m.contains("handshake")
+                || m.contains("ssl") || m.contains("closed")) {
+            return "CONNECTION";
+        }
+        return "OTHER";
     }
 
     private double percentile(JsonNode root, String field) {

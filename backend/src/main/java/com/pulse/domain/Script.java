@@ -47,6 +47,14 @@ public class Script {
     @Column(name = "current_version")
     private Integer currentVersion;
 
+    /** 脚本级绑定的测试数据（可选）：执行时写入 resources，供 __FEEDER__ 注入使用。 */
+    @Column(name = "test_data_id")
+    private String testDataId;
+
+    /** 取数策略：QUEUE / CIRCULAR / RANDOM / SHUFFLE，为空按 CIRCULAR 处理。 */
+    @Column(name = "feeder_strategy")
+    private String feederStrategy;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

@@ -8,6 +8,7 @@ import com.pulse.domain.MetricSample;
 import com.pulse.domain.Report;
 import com.pulse.domain.SystemSample;
 import com.pulse.dto.ReportDtos.ErrorDetail;
+import com.pulse.dto.ReportDtos.ErrorTimePoint;
 import com.pulse.dto.ReportDtos.ReportResponse;
 import com.pulse.dto.ReportDtos.SystemMetricPoint;
 import com.pulse.dto.ReportDtos.SystemMetricSeries;
@@ -47,7 +48,8 @@ public class ReportService {
 
     public Report save(String taskId, Metrics m, String html, List<Sample> samples,
                        List<SystemMetricSample> systemMetrics,
-                       List<ExecutionResult.ErrorDetail> errors) {
+                       List<ExecutionResult.ErrorDetail> errors,
+                       List<ExecutionResult.ErrorTimePoint> errorTimeSeries) {
         Path dir = Path.of(reportDir, taskId);
         Path indexPath = dir.resolve("index.html");
         try {
@@ -67,6 +69,7 @@ public class ReportService {
                 .summaryText(String.format("总请求 %d，成功率 %.2f%%，平均 %.1fms，p95 %.1fms，RPS %.1f",
                         m.totalRequests(), (1 - m.errorRate()) * 100, m.mean(), m.p95(), m.rps()))
                 .errors(serializeErrors(errors))
+                .errorTimeSeries(serializeTimeSeries(errorTimeSeries))
                 .reportPath(indexPath.toString())
                 .createdAt(Instant.now())
                 .build();
@@ -109,7 +112,7 @@ public class ReportService {
                 r.getP50(), r.getP90(), r.getP95(), r.getP99(), r.getMaxResponseTime(),
                 r.getTotalRequests(), r.getSuccessCount(), r.getErrorCount(),
                 r.getErrorRate(), r.getRps(), r.getSummaryText(),
-                deserializeErrors(r.getErrors()), r.getCreatedAt());
+                deserializeErrors(r.getErrors()), deserializeTimeSeries(r.getErrorTimeSeries()), r.getCreatedAt());
     }
 
     public String getHtml(String taskId) {
@@ -119,6 +122,25 @@ public class ReportService {
         } catch (IOException e) {
             throw new IllegalStateException("报告读取失败: " + e.getMessage(), e);
         }
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public void deleteByTaskId(String taskId) {
+        metricSampleRepository.deleteByTaskId(taskId);
+        systemSampleRepository.deleteByTaskId(taskId);
+        reportRepository.findByTaskId(taskId).ifPresent(r -> {
+            try {
+                Files.deleteIfExists(Path.of(r.getReportPath()));
+            } catch (Exception ignored) {
+                // 文件删除失败忽略
+            }
+            reportRepository.delete(r);
+        });
+    }
+
+    public List<ErrorDetail> getErrors(String taskId) {
+        Report r = findByTaskId(taskId);
+        return deserializeErrors(r.getErrors());
     }
 
     public List<TimeSeriesPoint> getTimeSeries(String taskId) {
@@ -150,6 +172,29 @@ public class ReportService {
             return objectMapper.writeValueAsString(errors);
         } catch (JsonProcessingException e) {
             return null;
+        }
+    }
+
+    private String serializeTimeSeries(List<ExecutionResult.ErrorTimePoint> ts) {
+        if (ts == null || ts.isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(ts);
+        } catch (JsonProcessingException e) {
+            return null;
+        }
+    }
+
+    private List<ErrorTimePoint> deserializeTimeSeries(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<ErrorTimePoint>>() {
+            });
+        } catch (IOException e) {
+            return List.of();
         }
     }
 
