@@ -1,0 +1,13 @@
+server:
+  port: 8090
+
+spring:
+  application:
+    name: pulse-injector
+
+pulse:
+  injector:
+    # 运行目录：存放每个 run 的临时 Maven 工程
+    work-dir: ./runs
+    # Maven 可执行（镜像内默认 mvn）
+    mvn: mvn

@@ -1,0 +1,163 @@
+<template>
+  <div>
+    <div class="page-toolbar">
+      <h3>环境管理</h3>
+      <el-button type="primary" @click="openCreate">
+        <el-icon style="margin-right: 4px"><Plus /></el-icon>新建环境
+      </el-button>
+    </div>
+
+    <el-table :data="environments" v-loading="loading" stripe empty-text="暂无环境，点击右上角新建">
+      <el-table-column prop="name" label="名称" min-width="150" show-overflow-tooltip />
+      <el-table-column label="类型" width="100">
+        <template #default="{ row }">
+          <el-tag size="small" :type="typeTag(row.type)">{{ row.type }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="baseUrl" label="baseUrl" min-width="230" show-overflow-tooltip />
+      <el-table-column label="超时(连接/读 ms)" width="150">
+        <template #default="{ row }">
+          {{ row.connectTimeoutMs || '-' }} / {{ row.readTimeoutMs || '-' }}
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="150" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button link type="danger" @click="remove(row)">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <el-dialog v-model="visible" :title="editing ? '编辑环境' : '新建环境'" width="600px">
+      <el-form :model="form" label-width="110px">
+        <el-form-item label="名称" required>
+          <el-input v-model="form.name" placeholder="如 性能测试环境" />
+        </el-form-item>
+        <el-form-item label="类型" required>
+          <el-select v-model="form.type" style="width: 100%">
+            <el-option label="TEST" value="TEST" />
+            <el-option label="STAGING" value="STAGING" />
+            <el-option label="PERF" value="PERF" />
+            <el-option label="PROD" value="PROD" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="baseUrl" required>
+          <el-input v-model="form.baseUrl" placeholder="http://localhost:3000" />
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="form.description" placeholder="可选" />
+        </el-form-item>
+        <el-form-item label="headers">
+          <el-input v-model="form.headers" type="textarea" :rows="2"
+            placeholder='JSON，如 {"Authorization":"Bearer xxx"}' />
+        </el-form-item>
+        <el-form-item label="连接超时(ms)">
+          <el-input-number v-model="form.connectTimeoutMs" :min="0" :step="100" placeholder="可选" />
+        </el-form-item>
+        <el-form-item label="读超时(ms)">
+          <el-input-number v-model="form.readTimeoutMs" :min="0" :step="100" placeholder="可选" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="visible = false">取消</el-button>
+        <el-button type="primary" :disabled="!form.name || !form.type || !form.baseUrl" @click="save">保存</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { api } from '../api'
+import type { EnvironmentItem } from '../types'
+
+const environments = ref<EnvironmentItem[]>([])
+const loading = ref(false)
+const visible = ref(false)
+const editing = ref<string | null>(null)
+
+const form = reactive({
+  name: '',
+  type: 'TEST',
+  baseUrl: '',
+  description: '',
+  headers: '',
+  connectTimeoutMs: undefined as number | undefined,
+  readTimeoutMs: undefined as number | undefined
+})
+
+const typeTag = (t: string): any =>
+  (({ TEST: 'info', STAGING: 'warning', PERF: 'primary', PROD: 'danger' }) as Record<string, any>)[t] || 'info'
+
+function openCreate() {
+  editing.value = null
+  Object.assign(form, {
+    name: '',
+    type: 'TEST',
+    baseUrl: '',
+    description: '',
+    headers: '',
+    connectTimeoutMs: undefined,
+    readTimeoutMs: undefined
+  })
+  visible.value = true
+}
+
+function openEdit(row: EnvironmentItem) {
+  editing.value = row.id
+  Object.assign(form, {
+    name: row.name,
+    type: row.type,
+    baseUrl: row.baseUrl,
+    description: row.description || '',
+    headers: row.headers || '',
+    connectTimeoutMs: row.connectTimeoutMs,
+    readTimeoutMs: row.readTimeoutMs
+  })
+  visible.value = true
+}
+
+async function load() {
+  loading.value = true
+  try {
+    environments.value = await api.listEnvironments()
+  } finally {
+    loading.value = false
+  }
+}
+
+async function save() {
+  const payload = {
+    name: form.name,
+    type: form.type,
+    baseUrl: form.baseUrl,
+    description: form.description || undefined,
+    headers: form.headers || undefined,
+    connectTimeoutMs: form.connectTimeoutMs,
+    readTimeoutMs: form.readTimeoutMs
+  }
+  if (editing.value) {
+    await api.updateEnvironment(editing.value, payload)
+    ElMessage.success('环境已更新')
+  } else {
+    await api.createEnvironment(payload)
+    ElMessage.success('环境已创建')
+  }
+  visible.value = false
+  load()
+}
+
+async function remove(row: EnvironmentItem) {
+  await ElMessageBox.confirm(`确认删除环境「${row.name}」？`, '提示', { type: 'warning' })
+  try {
+    await api.deleteEnvironment(row.id)
+    ElMessage.success('已删除')
+    load()
+  } catch (e: any) {
+    ElMessage.error(e.message || '删除失败')
+  }
+}
+
+onMounted(load)
+</script>

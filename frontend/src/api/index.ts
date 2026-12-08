@@ -1,0 +1,110 @@
+import http from './http'
+import type {
+  EnvironmentItem,
+  PlanDetail,
+  PlanItem,
+  ReportItem,
+  ScriptDetail,
+  ScriptItem,
+  ScriptVersionItem,
+  SystemMetricSeries,
+  TaskItem,
+  TimeSeriesPoint,
+  TrendPoint
+} from '../types'
+
+export const api = {
+  // 元信息
+  getMeta: () => http.get<{ executorType: string }>('/meta').then((r) => r.data),
+  switchExecutor: (executorType: string) =>
+    http.post<{ executorType: string }>('/meta/executor', { executorType }).then((r) => r.data),
+
+  // 脚本
+  listScripts: () => http.get<ScriptItem[]>('/scripts').then((r) => r.data),
+  getScript: (id: string) => http.get<ScriptDetail>(`/scripts/${id}`).then((r) => r.data),
+  createScript: (data: { name: string; description?: string; lang: string; content: string }) =>
+    http.post<ScriptItem>('/scripts', data).then((r) => r.data),
+  createScriptVersion: (id: string, data: { content: string; changeNote?: string }) =>
+    http.post<ScriptItem>(`/scripts/${id}/versions`, data).then((r) => r.data),
+  listScriptVersions: (id: string) =>
+    http.get<ScriptVersionItem[]>(`/scripts/${id}/versions`).then((r) => r.data),
+
+  // 环境
+  listEnvironments: () => http.get<EnvironmentItem[]>('/environments').then((r) => r.data),
+  createEnvironment: (data: {
+    name: string
+    type: string
+    baseUrl: string
+    description?: string
+    headers?: string
+    connectTimeoutMs?: number
+    readTimeoutMs?: number
+  }) => http.post<EnvironmentItem>('/environments', data).then((r) => r.data),
+  updateEnvironment: (id: string, data: {
+    name: string
+    type: string
+    baseUrl: string
+    description?: string
+    headers?: string
+    connectTimeoutMs?: number
+    readTimeoutMs?: number
+  }) => http.put<EnvironmentItem>(`/environments/${id}`, data).then((r) => r.data),
+  deleteEnvironment: (id: string) => http.delete(`/environments/${id}`).then((r) => r.data),
+
+  // 任务
+  listTasks: () => http.get<TaskItem[]>('/tasks').then((r) => r.data),
+  getTask: (id: string) => http.get<TaskItem>(`/tasks/${id}`).then((r) => r.data),
+  submitTask: (data: {
+    name: string
+    scriptId: string
+    environmentId: string
+    concurrency: number
+    durationSeconds: number
+    rampSeconds: number
+    planId?: string
+    targetP95?: number
+    targetErrorRate?: number
+    loadModel?: string
+    targetRps?: number
+    stepUsers?: number
+    stepDurationSeconds?: number
+    monitorBaseUrl?: string
+    monitorQueries?: string
+  }) => http.post<TaskItem>('/tasks', data).then((r) => r.data),
+  stopTask: (id: string) => http.post<TaskItem>(`/tasks/${id}/stop`).then((r) => r.data),
+  getTaskLogs: (id: string, tail = 0) =>
+    http.get<string>(`/tasks/${id}/logs`, { params: { tail } }).then((r) => r.data),
+
+  // 测试计划
+  listPlans: () => http.get<PlanItem[]>('/plans').then((r) => r.data),
+  createPlan: (data: {
+    name: string
+    description?: string
+    scriptId: string
+    environmentId: string
+    targetP95?: number
+    targetErrorRate?: number
+    monitorBaseUrl?: string
+    monitorQueries?: string
+  }) => http.post<PlanItem>('/plans', data).then((r) => r.data),
+  getPlan: (id: string) => http.get<PlanDetail>(`/plans/${id}`).then((r) => r.data),
+  getPlanTrend: (id: string) => http.get<TrendPoint[]>(`/plans/${id}/trend`).then((r) => r.data),
+  runPlan: (id: string, data: {
+    name: string
+    concurrency: number
+    durationSeconds: number
+    rampSeconds: number
+    loadModel?: string
+    targetRps?: number
+    stepUsers?: number
+    stepDurationSeconds?: number
+  }) => http.post<TaskItem>(`/plans/${id}/runs`, data).then((r) => r.data),
+
+  // 报告
+  getReport: (taskId: string) => http.get<ReportItem>(`/reports/${taskId}`).then((r) => r.data),
+  getReportTimeSeries: (taskId: string) =>
+    http.get<TimeSeriesPoint[]>(`/reports/${taskId}/timeseries`).then((r) => r.data),
+  getReportSystemMetrics: (taskId: string) =>
+    http.get<SystemMetricSeries[]>(`/reports/${taskId}/system-metrics`).then((r) => r.data),
+  reportHtmlUrl: (taskId: string) => `/api/reports/${taskId}/html`
+}
