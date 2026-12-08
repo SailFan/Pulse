@@ -139,6 +139,37 @@ export interface TestPlanItemRef {
   seq: number
 }
 
+export interface TestDataItem {
+  id: string
+  name: string
+  description?: string
+  dataType: string
+  contentLength: number
+  createdAt: string
+  updatedAt?: string
+}
+
+export interface TestDataDetail {
+  id: string
+  name: string
+  description?: string
+  dataType: string
+  content: string
+  createdAt: string
+  updatedAt?: string
+}
+
+export interface CredentialItem {
+  id: string
+  name: string
+  credentialType: string
+  username?: string
+  hasSecret: boolean
+  description?: string
+  createdAt: string
+  updatedAt?: string
+}
+
 export interface PlanItem {
   id: string
   name: string

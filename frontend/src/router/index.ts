@@ -25,9 +25,11 @@ const router = createRouter({
     // 横切：缺陷管理
     { path: '/defects', name: 'defects', component: () => import('../views/Defects.vue') },
 
-    // 横切：资源管理
+    // 横切：公共资源
     { path: '/scripts', name: 'scripts', component: () => import('../views/ScriptList.vue') },
-    { path: '/environments', name: 'environments', component: () => import('../views/EnvironmentList.vue') }
+    { path: '/environments', name: 'environments', component: () => import('../views/EnvironmentList.vue') },
+    { path: '/test-data', name: 'test-data', component: () => import('../views/TestDataList.vue') },
+    { path: '/credentials', name: 'credentials', component: () => import('../views/CredentialList.vue') }
   ]
 })
 

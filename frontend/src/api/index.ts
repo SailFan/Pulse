@@ -1,5 +1,6 @@
 import http from './http'
 import type {
+  CredentialItem,
   DefectItem,
   EnvironmentItem,
   PlanDetail,
@@ -10,6 +11,8 @@ import type {
   ScriptVersionItem,
   SystemMetricSeries,
   TaskItem,
+  TestDataDetail,
+  TestDataItem,
   TestPlanDetail,
   TestPlanItem,
   TimeSeriesPoint,
@@ -36,6 +39,23 @@ export const api = {
   createTestPlan: (data: { name: string; description?: string; scenarioIds?: string[] }) =>
     http.post<TestPlanItem>('/test-plans', data).then((r) => r.data),
   deleteTestPlan: (id: string) => http.delete(`/test-plans/${id}`).then((r) => r.data),
+
+  // 测试数据
+  listTestData: () => http.get<TestDataItem[]>('/test-data').then((r) => r.data),
+  getTestData: (id: string) => http.get<TestDataDetail>(`/test-data/${id}`).then((r) => r.data),
+  createTestData: (data: { name: string; description?: string; dataType: string; content?: string }) =>
+    http.post<TestDataItem>('/test-data', data).then((r) => r.data),
+  updateTestData: (id: string, data: { name: string; description?: string; dataType: string; content?: string }) =>
+    http.put<TestDataItem>(`/test-data/${id}`, data).then((r) => r.data),
+  deleteTestData: (id: string) => http.delete(`/test-data/${id}`).then((r) => r.data),
+
+  // 凭证
+  listCredentials: () => http.get<CredentialItem[]>('/credentials').then((r) => r.data),
+  createCredential: (data: { name: string; credentialType: string; username?: string; secret?: string; description?: string }) =>
+    http.post<CredentialItem>('/credentials', data).then((r) => r.data),
+  updateCredential: (id: string, data: { name: string; credentialType: string; username?: string; secret?: string; description?: string }) =>
+    http.put<CredentialItem>(`/credentials/${id}`, data).then((r) => r.data),
+  deleteCredential: (id: string) => http.delete(`/credentials/${id}`).then((r) => r.data),
   runTestPlan: (id: string, data: { concurrency: number; durationSeconds: number; rampSeconds: number; loadModel?: string }) =>
     http.post<TaskItem[]>(`/test-plans/${id}/run`, data).then((r) => r.data),
 
