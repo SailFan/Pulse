@@ -4,6 +4,10 @@
       <div class="logo">⚡ Pulse 测试平台</div>
       <el-menu router :default-active="$route.path" :default-openeds="['perf', 'res']" class="menu"
         background-color="#1f2937" text-color="#cbd5e1" active-text-color="#409eff">
+        <el-menu-item index="/tasks">
+          <el-icon><List /></el-icon>
+          <span>任务看板</span>
+        </el-menu-item>
         <el-menu-item index="/test-plans">
           <el-icon><Calendar /></el-icon>
           <span>测试计划</span>
@@ -18,7 +22,6 @@
             <span>性能测试</span>
           </template>
           <el-menu-item index="/plans">性能场景</el-menu-item>
-          <el-menu-item index="/tasks">任务看板</el-menu-item>
         </el-sub-menu>
         <el-menu-item index="/ui-tests">
           <el-icon><Monitor /></el-icon>

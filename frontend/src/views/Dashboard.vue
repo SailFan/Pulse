@@ -1,13 +1,10 @@
 <template>
   <div>
     <div class="page-toolbar">
-      <h3>任务列表</h3>
-      <el-button type="primary" @click="$router.push('/submit')">
-        <el-icon style="margin-right: 4px"><Plus /></el-icon>提交任务
-      </el-button>
+      <h3>任务看板</h3>
     </div>
 
-    <el-table :data="tasks" v-loading="loading" stripe empty-text="暂无任务，点击右上角提交一个">
+    <el-table :data="tasks" v-loading="loading" stripe empty-text="暂无任务">
       <el-table-column prop="name" label="任务名" min-width="160" show-overflow-tooltip />
       <el-table-column label="状态" width="110">
         <template #default="{ row }">
