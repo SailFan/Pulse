@@ -113,6 +113,32 @@ export interface DefectItem {
   updatedAt?: string
 }
 
+export interface TestPlanItem {
+  id: string
+  name: string
+  description?: string
+  itemCount: number
+  createdAt: string
+  updatedAt?: string
+}
+
+export interface TestPlanDetail {
+  id: string
+  name: string
+  description?: string
+  createdAt: string
+  updatedAt?: string
+  items: TestPlanItemRef[]
+}
+
+export interface TestPlanItemRef {
+  id: string
+  itemType: string
+  refId: string
+  refName: string
+  seq: number
+}
+
 export interface PlanItem {
   id: string
   name: string

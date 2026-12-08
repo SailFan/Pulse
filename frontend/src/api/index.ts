@@ -10,6 +10,8 @@ import type {
   ScriptVersionItem,
   SystemMetricSeries,
   TaskItem,
+  TestPlanDetail,
+  TestPlanItem,
   TimeSeriesPoint,
   TrendPoint
 } from '../types'
@@ -27,6 +29,15 @@ export const api = {
   updateDefect: (id: string, data: { title: string; description?: string; severity: string; status?: string; relatedTaskId?: string }) =>
     http.put<DefectItem>(`/defects/${id}`, data).then((r) => r.data),
   deleteDefect: (id: string) => http.delete(`/defects/${id}`).then((r) => r.data),
+
+  // 测试计划（跨类型编排）
+  listTestPlans: () => http.get<TestPlanItem[]>('/test-plans').then((r) => r.data),
+  getTestPlan: (id: string) => http.get<TestPlanDetail>(`/test-plans/${id}`).then((r) => r.data),
+  createTestPlan: (data: { name: string; description?: string; scenarioIds?: string[] }) =>
+    http.post<TestPlanItem>('/test-plans', data).then((r) => r.data),
+  deleteTestPlan: (id: string) => http.delete(`/test-plans/${id}`).then((r) => r.data),
+  runTestPlan: (id: string, data: { concurrency: number; durationSeconds: number; rampSeconds: number; loadModel?: string }) =>
+    http.post<TaskItem[]>(`/test-plans/${id}/run`, data).then((r) => r.data),
 
   // 脚本
   listScripts: () => http.get<ScriptItem[]>('/scripts').then((r) => r.data),

@@ -5,8 +5,9 @@ const router = createRouter({
   routes: [
     { path: '/', redirect: '/plans' },
 
-    // 横切：跨类型测试计划（占位）
-    { path: '/test-plans', name: 'test-plans', component: () => import('../views/Placeholder.vue'), meta: { title: '测试计划' } },
+    // 横切：跨类型测试计划
+    { path: '/test-plans', name: 'test-plans', component: () => import('../views/TestPlanList.vue') },
+    { path: '/test-plans/:id', name: 'test-plan-detail', component: () => import('../views/TestPlanDetail.vue'), props: true },
 
     // 竖切：接口测试（占位）
     { path: '/api-tests', name: 'api-tests', component: () => import('../views/Placeholder.vue'), meta: { title: '接口测试' } },
