@@ -103,17 +103,6 @@ export interface ErrorDetail {
   count: number
 }
 
-export interface DefectItem {
-  id: string
-  title: string
-  description?: string
-  severity: string
-  status: string
-  relatedTaskId?: string
-  createdAt: string
-  updatedAt?: string
-}
-
 export interface TestPlanItem {
   id: string
   name: string

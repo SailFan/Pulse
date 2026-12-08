@@ -21,10 +21,6 @@
           <el-menu-item index="/plans">性能测试</el-menu-item>
           <el-menu-item index="/ui-tests">UI 测试</el-menu-item>
         </el-sub-menu>
-        <el-menu-item index="/defects">
-          <el-icon><Warning /></el-icon>
-          <span>缺陷管理</span>
-        </el-menu-item>
         <el-sub-menu index="res">
           <template #title>
             <el-icon><Setting /></el-icon>

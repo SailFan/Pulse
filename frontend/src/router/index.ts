@@ -22,9 +22,6 @@ const router = createRouter({
     // 竖切：UI 测试（占位）
     { path: '/ui-tests', name: 'ui-tests', component: () => import('../views/Placeholder.vue'), meta: { title: 'UI 测试' } },
 
-    // 横切：缺陷管理
-    { path: '/defects', name: 'defects', component: () => import('../views/Defects.vue') },
-
     // 横切：公共资源
     { path: '/scripts', name: 'scripts', component: () => import('../views/ScriptList.vue') },
     { path: '/environments', name: 'environments', component: () => import('../views/EnvironmentList.vue') },
