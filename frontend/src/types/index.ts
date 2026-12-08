@@ -37,6 +37,7 @@ export interface EnvironmentItem {
   headers?: string
   connectTimeoutMs?: number
   readTimeoutMs?: number
+  credentialId?: string
 }
 
 export type TaskStatus =
@@ -181,6 +182,8 @@ export interface PlanItem {
   targetErrorRate?: number
   monitorBaseUrl?: string
   monitorQueries?: string
+  testDataId?: string
+  testDataName?: string
   runCount: number
   createdAt: string
   updatedAt?: string
@@ -197,6 +200,8 @@ export interface PlanDetail {
   targetErrorRate?: number
   monitorBaseUrl?: string
   monitorQueries?: string
+  testDataId?: string
+  testDataName?: string
   createdAt: string
   updatedAt?: string
   runs: TaskItem[]

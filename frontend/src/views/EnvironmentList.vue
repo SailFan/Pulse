@@ -57,6 +57,11 @@
         <el-form-item label="读超时(ms)">
           <el-input-number v-model="form.readTimeoutMs" :min="0" :step="100" placeholder="可选" />
         </el-form-item>
+        <el-form-item label="凭证">
+          <el-select v-model="form.credentialId" placeholder="关联凭证（注入认证头，可选）" clearable style="width: 100%">
+            <el-option v-for="c in credentials" :key="c.id" :label="`${c.name} (${c.credentialType})`" :value="c.id" />
+          </el-select>
+        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
@@ -70,9 +75,10 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
-import type { EnvironmentItem } from '../types'
+import type { CredentialItem, EnvironmentItem } from '../types'
 
 const environments = ref<EnvironmentItem[]>([])
+const credentials = ref<CredentialItem[]>([])
 const loading = ref(false)
 const visible = ref(false)
 const editing = ref<string | null>(null)
@@ -84,7 +90,8 @@ const form = reactive({
   description: '',
   headers: '',
   connectTimeoutMs: undefined as number | undefined,
-  readTimeoutMs: undefined as number | undefined
+  readTimeoutMs: undefined as number | undefined,
+  credentialId: undefined as string | undefined
 })
 
 const typeTag = (t: string): any =>
@@ -99,7 +106,8 @@ function openCreate() {
     description: '',
     headers: '',
     connectTimeoutMs: undefined,
-    readTimeoutMs: undefined
+    readTimeoutMs: undefined,
+    credentialId: undefined
   })
   visible.value = true
 }
@@ -113,7 +121,8 @@ function openEdit(row: EnvironmentItem) {
     description: row.description || '',
     headers: row.headers || '',
     connectTimeoutMs: row.connectTimeoutMs,
-    readTimeoutMs: row.readTimeoutMs
+    readTimeoutMs: row.readTimeoutMs,
+    credentialId: row.credentialId
   })
   visible.value = true
 }
@@ -122,6 +131,7 @@ async function load() {
   loading.value = true
   try {
     environments.value = await api.listEnvironments()
+    credentials.value = await api.listCredentials()
   } finally {
     loading.value = false
   }
@@ -135,7 +145,8 @@ async function save() {
     description: form.description || undefined,
     headers: form.headers || undefined,
     connectTimeoutMs: form.connectTimeoutMs,
-    readTimeoutMs: form.readTimeoutMs
+    readTimeoutMs: form.readTimeoutMs,
+    credentialId: form.credentialId
   }
   if (editing.value) {
     await api.updateEnvironment(editing.value, payload)

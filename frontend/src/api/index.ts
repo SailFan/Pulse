@@ -79,6 +79,7 @@ export const api = {
     headers?: string
     connectTimeoutMs?: number
     readTimeoutMs?: number
+    credentialId?: string
   }) => http.post<EnvironmentItem>('/environments', data).then((r) => r.data),
   updateEnvironment: (id: string, data: {
     name: string
@@ -88,6 +89,7 @@ export const api = {
     headers?: string
     connectTimeoutMs?: number
     readTimeoutMs?: number
+    credentialId?: string
   }) => http.put<EnvironmentItem>(`/environments/${id}`, data).then((r) => r.data),
   deleteEnvironment: (id: string) => http.delete(`/environments/${id}`).then((r) => r.data),
 
@@ -126,6 +128,7 @@ export const api = {
     targetErrorRate?: number
     monitorBaseUrl?: string
     monitorQueries?: string
+    testDataId?: string
   }) => http.post<PlanItem>('/plans', data).then((r) => r.data),
   getPlan: (id: string) => http.get<PlanDetail>(`/plans/${id}`).then((r) => r.data),
   getPlanTrend: (id: string) => http.get<TrendPoint[]>(`/plans/${id}/trend`).then((r) => r.data),

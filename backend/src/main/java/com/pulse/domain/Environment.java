@@ -53,6 +53,10 @@ public class Environment {
     @Column(name = "read_timeout_ms")
     private Integer readTimeoutMs;
 
+    /** 关联的凭证 id（可空，用于注入认证请求头） */
+    @Column(name = "credential_id")
+    private String credentialId;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 }

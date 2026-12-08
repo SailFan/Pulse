@@ -63,6 +63,10 @@ public class Plan {
     @Column(name = "monitor_queries", columnDefinition = "TEXT")
     private String monitorQueries;
 
+    /** 关联的测试数据 id（可空，用于 Gatling feeder 参数化） */
+    @Column(name = "test_data_id")
+    private String testDataId;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

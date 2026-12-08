@@ -33,6 +33,7 @@ public class EnvironmentService {
                 .headers(req.headers())
                 .connectTimeoutMs(req.connectTimeoutMs())
                 .readTimeoutMs(req.readTimeoutMs())
+                .credentialId(req.credentialId())
                 .createdAt(Instant.now())
                 .build();
         return toResponse(environmentRepository.save(env));
@@ -48,6 +49,7 @@ public class EnvironmentService {
         env.setHeaders(req.headers());
         env.setConnectTimeoutMs(req.connectTimeoutMs());
         env.setReadTimeoutMs(req.readTimeoutMs());
+        env.setCredentialId(req.credentialId());
         return toResponse(environmentRepository.save(env));
     }
 
@@ -70,6 +72,6 @@ public class EnvironmentService {
 
     private EnvironmentResponse toResponse(Environment e) {
         return new EnvironmentResponse(e.getId(), e.getName(), e.getType(), e.getBaseUrl(), e.getDescription(),
-                e.getHeaders(), e.getConnectTimeoutMs(), e.getReadTimeoutMs());
+                e.getHeaders(), e.getConnectTimeoutMs(), e.getReadTimeoutMs(), e.getCredentialId());
     }
 }

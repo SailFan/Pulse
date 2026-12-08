@@ -50,6 +50,8 @@ public class HttpInjectorExecutor implements InjectorExecutor {
         body.put("targetRps", req.targetRps());
         body.put("stepUsers", req.stepUsers());
         body.put("stepDurationSeconds", req.stepDurationSeconds());
+        body.put("testDataContent", req.testDataContent());
+        body.put("testDataFormat", req.testDataFormat());
 
         Map<String, Object> start = rest.postForObject(baseUrl + "/api/run", body, Map.class);
         if (start == null || start.get("runId") == null) {

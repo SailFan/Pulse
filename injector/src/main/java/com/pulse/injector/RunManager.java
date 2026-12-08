@@ -101,7 +101,8 @@ public class RunManager {
             Files.createDirectories(runDir.resolve("src/test/scala"));
             copyTemplate(runDir);
 
-            String script = injectPlaceholders(req);
+            String dataFile = writeTestData(runDir, req);
+            String script = injectPlaceholders(req, dataFile);
             String fqcn = writeScript(runDir, script);
 
             h.log.append("开始执行: mvn gatling:test -Dgatling.simulationClass=").append(fqcn).append('\n');
@@ -169,15 +170,37 @@ public class RunManager {
         }
     }
 
-    private String injectPlaceholders(RunRequest req) {
+    private String injectPlaceholders(RunRequest req, String dataFile) {
         return req.scriptContent()
                 .replace("__BASE_URL__", req.baseUrl())
                 .replace("__INJECTION__", buildInjection(req))
                 .replace("__PROTOCOL_CONFIG__", buildProtocolConfig(req))
+                .replace("__DATA_FILE__", dataFile == null ? "" : dataFile)
                 // 兼容旧模板占位符
                 .replace("__CONCURRENCY__", String.valueOf(req.concurrency()))
                 .replace("__RAMP_SECONDS__", String.valueOf(req.rampSeconds()))
                 .replace("__DURATION_SECONDS__", String.valueOf(req.durationSeconds()));
+    }
+
+    /** 将测试数据写入临时工程的 resources 目录，返回文件名（供脚本 csv("...") 引用）。 */
+    private String writeTestData(Path runDir, RunRequest req) {
+        if (req.testDataContent() == null || req.testDataContent().isBlank()) {
+            return null;
+        }
+        String format = req.testDataFormat() == null ? "CSV" : req.testDataFormat().toUpperCase();
+        String filename = switch (format) {
+            case "JSON" -> "data.json";
+            case "TEXT" -> "data.txt";
+            default -> "data.csv";
+        };
+        try {
+            Path resources = runDir.resolve("src/test/resources");
+            Files.createDirectories(resources);
+            Files.writeString(resources.resolve(filename), req.testDataContent(), StandardCharsets.UTF_8);
+            return filename;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     /** 按压力模型生成 Gatling 注入表达式（loadModel 映射到不同注入 API）。 */

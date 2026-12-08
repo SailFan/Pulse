@@ -20,7 +20,8 @@ public final class PlanDtos {
             Double targetP95,
             Double targetErrorRate,
             String monitorBaseUrl,
-            String monitorQueries) {
+            String monitorQueries,
+            String testDataId) {
     }
 
     public record PlanResponse(
@@ -34,6 +35,8 @@ public final class PlanDtos {
             Double targetErrorRate,
             String monitorBaseUrl,
             String monitorQueries,
+            String testDataId,
+            String testDataName,
             int runCount,
             Instant createdAt,
             Instant updatedAt) {
@@ -50,6 +53,8 @@ public final class PlanDtos {
             Double targetErrorRate,
             String monitorBaseUrl,
             String monitorQueries,
+            String testDataId,
+            String testDataName,
             Instant createdAt,
             Instant updatedAt,
             List<TaskResponse> runs) {

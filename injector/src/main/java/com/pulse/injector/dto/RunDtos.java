@@ -20,7 +20,9 @@ public final class RunDtos {
             int rampSeconds,
             Integer targetRps,
             Integer stepUsers,
-            Integer stepDurationSeconds) {
+            Integer stepDurationSeconds,
+            String testDataContent,
+            String testDataFormat) {
     }
 
     public record RunStatus(

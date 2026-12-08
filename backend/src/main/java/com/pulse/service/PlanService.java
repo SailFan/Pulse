@@ -12,11 +12,13 @@ import com.pulse.dto.PlanDtos.PlanResponse;
 import com.pulse.dto.PlanDtos.TrendPoint;
 import com.pulse.dto.TaskDtos.SubmitTaskRequest;
 import com.pulse.dto.TaskDtos.TaskResponse;
+import com.pulse.domain.TestData;
 import com.pulse.repository.EnvironmentRepository;
 import com.pulse.repository.PlanRepository;
 import com.pulse.repository.ReportRepository;
 import com.pulse.repository.ScriptRepository;
 import com.pulse.repository.TaskRepository;
+import com.pulse.repository.TestDataRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +35,7 @@ public class PlanService {
     private final EnvironmentRepository environmentRepository;
     private final TaskRepository taskRepository;
     private final ReportRepository reportRepository;
+    private final TestDataRepository testDataRepository;
     private final TaskService taskService;
 
     public PlanResponse create(CreatePlanRequest req) {
@@ -51,6 +54,7 @@ public class PlanService {
                 .targetErrorRate(req.targetErrorRate())
                 .monitorBaseUrl(req.monitorBaseUrl())
                 .monitorQueries(req.monitorQueries())
+                .testDataId(req.testDataId())
                 .status(Plan.Status.ACTIVE)
                 .createdAt(now)
                 .updatedAt(now)
@@ -71,6 +75,7 @@ public class PlanService {
                 plan.getScriptId(), plan.getEnvironmentId(), plan.getStatus().name(),
                 plan.getTargetP95(), plan.getTargetErrorRate(),
                 plan.getMonitorBaseUrl(), plan.getMonitorQueries(),
+                plan.getTestDataId(), testDataName(plan.getTestDataId()),
                 plan.getCreatedAt(), plan.getUpdatedAt(), runs);
     }
 
@@ -106,7 +111,7 @@ public class PlanService {
                 req.concurrency(), req.durationSeconds(), req.rampSeconds(), plan.getId(),
                 plan.getTargetP95(), plan.getTargetErrorRate(),
                 req.loadModel(), req.targetRps(), req.stepUsers(), req.stepDurationSeconds(),
-                plan.getMonitorBaseUrl(), plan.getMonitorQueries());
+                plan.getMonitorBaseUrl(), plan.getMonitorQueries(), plan.getTestDataId());
         return taskService.submit(submit);
     }
 
@@ -116,7 +121,15 @@ public class PlanService {
                 plan.getScriptId(), plan.getEnvironmentId(), plan.getStatus().name(),
                 plan.getTargetP95(), plan.getTargetErrorRate(),
                 plan.getMonitorBaseUrl(), plan.getMonitorQueries(),
+                plan.getTestDataId(), testDataName(plan.getTestDataId()),
                 runCount, plan.getCreatedAt(), plan.getUpdatedAt());
+    }
+
+    private String testDataName(String testDataId) {
+        if (testDataId == null || testDataId.isBlank()) {
+            return null;
+        }
+        return testDataRepository.findById(testDataId).map(TestData::getName).orElse(null);
     }
 
     private static double n(Double v) {

@@ -104,6 +104,10 @@ public class Task {
     @Column(name = "monitor_queries", columnDefinition = "TEXT")
     private String monitorQueries;
 
+    /** 测试数据快照 id */
+    @Column(name = "test_data_id")
+    private String testDataId;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

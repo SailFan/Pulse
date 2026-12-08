@@ -1,21 +1,29 @@
 package com.pulse.service;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.pulse.common.ApiException;
+import com.pulse.domain.Credential;
 import com.pulse.domain.Environment;
 import com.pulse.domain.Script;
 import com.pulse.domain.Task;
 import com.pulse.domain.TaskStatus;
+import com.pulse.domain.TestData;
 import com.pulse.dto.TaskDtos.SubmitTaskRequest;
 import com.pulse.dto.TaskDtos.TaskResponse;
 import com.pulse.executor.ExecutionResult;
 import com.pulse.executor.ExecutorRouter;
 import com.pulse.executor.RunContext;
 import com.pulse.executor.RunRequest;
+import com.pulse.repository.CredentialRepository;
 import com.pulse.repository.EnvironmentRepository;
 import com.pulse.repository.ScriptRepository;
 import com.pulse.repository.TaskRepository;
+import com.pulse.repository.TestDataRepository;
 import jakarta.annotation.PreDestroy;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,6 +46,9 @@ public class TaskService {
     private final ReportService reportService;
     private final ExecutorRouter executorRouter;
     private final MonitorCollector monitorCollector;
+    private final CredentialRepository credentialRepository;
+    private final TestDataRepository testDataRepository;
+    private final ObjectMapper objectMapper;
 
     private final ExecutorService workerPool = Executors.newFixedThreadPool(4);
     private final Map<String, RunContext> runContexts = new ConcurrentHashMap<>();
@@ -63,6 +74,7 @@ public class TaskService {
                 .stepDurationSeconds(req.stepDurationSeconds())
                 .monitorBaseUrl(req.monitorBaseUrl())
                 .monitorQueries(req.monitorQueries())
+                .testDataId(req.testDataId())
                 .status(TaskStatus.PENDING)
                 .concurrency(req.concurrency())
                 .durationSeconds(req.durationSeconds())
@@ -122,10 +134,22 @@ public class TaskService {
             task.setStartedAt(Instant.now());
             taskRepository.save(task);
 
+            String headers = buildHeaders(env);
+            String testDataContent = null;
+            String testDataFormat = null;
+            if (task.getTestDataId() != null && !task.getTestDataId().isBlank()) {
+                TestData td = testDataRepository.findById(task.getTestDataId()).orElse(null);
+                if (td != null) {
+                    testDataContent = td.getContent();
+                    testDataFormat = td.getDataType();
+                    ctx.log("已加载测试数据「" + td.getName() + "」用于参数化。");
+                }
+            }
             RunRequest runReq = new RunRequest(taskId, script.getContent(), script.getLang().name(),
-                    env.getBaseUrl(), env.getHeaders(), env.getConnectTimeoutMs(), env.getReadTimeoutMs(),
+                    env.getBaseUrl(), headers, env.getConnectTimeoutMs(), env.getReadTimeoutMs(),
                     task.getLoadModel(), task.getConcurrency(), task.getDurationSeconds(), task.getRampSeconds(),
-                    task.getTargetRps(), task.getStepUsers(), task.getStepDurationSeconds());
+                    task.getTargetRps(), task.getStepUsers(), task.getStepDurationSeconds(),
+                    testDataContent, testDataFormat);
 
             AtomicBoolean monitorStop = new AtomicBoolean(false);
             Thread monitorThread = monitorCollector.start(taskId, task.getMonitorBaseUrl(),
@@ -169,6 +193,45 @@ public class TaskService {
         }
     }
 
+    /** 合并环境自定义头 + 凭证认证头。 */
+    private String buildHeaders(Environment env) {
+        String base = env.getHeaders();
+        if (env.getCredentialId() == null || env.getCredentialId().isBlank()) {
+            return base;
+        }
+        Credential cred = credentialRepository.findById(env.getCredentialId()).orElse(null);
+        if (cred == null) {
+            return base;
+        }
+        String[] auth = authHeader(cred);
+        return auth == null ? base : mergeHeader(base, auth[0], auth[1]);
+    }
+
+    private String[] authHeader(Credential c) {
+        String type = c.getCredentialType() == null ? "" : c.getCredentialType();
+        String secret = c.getSecret() == null ? "" : c.getSecret();
+        return switch (type) {
+            case "BASIC" -> new String[]{"Authorization", "Basic " + Base64.getEncoder()
+                    .encodeToString(((c.getUsername() == null ? "" : c.getUsername()) + ":" + secret)
+                            .getBytes(StandardCharsets.UTF_8))};
+            case "TOKEN" -> new String[]{"Authorization", "Bearer " + secret};
+            case "APIKEY" -> new String[]{"X-API-Key", secret};
+            default -> null;
+        };
+    }
+
+    private String mergeHeader(String baseHeaders, String name, String value) {
+        try {
+            ObjectNode node = (baseHeaders == null || baseHeaders.isBlank())
+                    ? objectMapper.createObjectNode()
+                    : (ObjectNode) objectMapper.readTree(baseHeaders);
+            node.put(name, value);
+            return objectMapper.writeValueAsString(node);
+        } catch (Exception e) {
+            return baseHeaders;
+        }
+    }
+
     private void updateProgress(String taskId, int pct) {
         taskRepository.findById(taskId).ifPresent(t -> {
             if (t.getProgress() != pct) {
@@ -208,7 +271,7 @@ public class TaskService {
                 t.getPlanId(), t.getScriptVersion(), t.getTargetP95(), t.getTargetErrorRate(),
                 t.getAssertionResult(), t.getAssertionSummary(),
                 t.getLoadModel(), t.getTargetRps(), t.getStepUsers(), t.getStepDurationSeconds(),
-                t.getMonitorBaseUrl(), t.getMonitorQueries());
+                t.getMonitorBaseUrl(), t.getMonitorQueries(), t.getTestDataId());
     }
 
     @PreDestroy

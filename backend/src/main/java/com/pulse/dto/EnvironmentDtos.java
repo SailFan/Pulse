@@ -14,7 +14,8 @@ public final class EnvironmentDtos {
             String description,
             String headers,
             Integer connectTimeoutMs,
-            Integer readTimeoutMs) {
+            Integer readTimeoutMs,
+            String credentialId) {
     }
 
     public record EnvironmentResponse(
@@ -25,6 +26,7 @@ public final class EnvironmentDtos {
             String description,
             String headers,
             Integer connectTimeoutMs,
-            Integer readTimeoutMs) {
+            Integer readTimeoutMs,
+            String credentialId) {
     }
 }

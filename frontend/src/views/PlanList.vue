@@ -1,9 +1,9 @@
 <template>
   <div>
     <div class="page-toolbar">
-      <h3>测试计划</h3>
+      <h3>性能场景</h3>
       <el-button type="primary" @click="openCreate">
-        <el-icon style="margin-right: 4px"><Plus /></el-icon>新建计划
+        <el-icon style="margin-right: 4px"><Plus /></el-icon>新建场景
       </el-button>
     </div>
 
@@ -45,6 +45,11 @@
             <el-option v-for="e in environments" :key="e.id" :label="`${e.name} (${e.type})`" :value="e.id" />
           </el-select>
         </el-form-item>
+        <el-form-item label="测试数据">
+          <el-select v-model="form.testDataId" placeholder="选择测试数据（CSV feeder，可选）" clearable style="width: 100%">
+            <el-option v-for="d in testDataList" :key="d.id" :label="`${d.name} (${d.dataType})`" :value="d.id" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="p95 阈值(ms)">
           <el-input-number v-model="form.targetP95" :min="0" :step="10" placeholder="可选" />
         </el-form-item>
@@ -71,11 +76,12 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { api } from '../api'
-import type { EnvironmentItem, PlanItem, ScriptItem } from '../types'
+import type { EnvironmentItem, PlanItem, ScriptItem, TestDataItem } from '../types'
 
 const plans = ref<PlanItem[]>([])
 const scripts = ref<ScriptItem[]>([])
 const environments = ref<EnvironmentItem[]>([])
+const testDataList = ref<TestDataItem[]>([])
 const loading = ref(false)
 const visible = ref(false)
 
@@ -87,7 +93,8 @@ const form = reactive({
   targetP95: undefined as number | undefined,
   targetErrorRate: undefined as number | undefined,
   monitorBaseUrl: '',
-  monitorQueries: ''
+  monitorQueries: '',
+  testDataId: undefined as string | undefined
 })
 
 const scriptName = (id: string) => scripts.value.find((s) => s.id === id)?.name || id
@@ -97,7 +104,7 @@ const envName = (id: string) => {
 }
 
 function openCreate() {
-  Object.assign(form, { name: '', description: '', scriptId: '', environmentId: '', targetP95: undefined, targetErrorRate: undefined, monitorBaseUrl: '', monitorQueries: '' })
+  Object.assign(form, { name: '', description: '', scriptId: '', environmentId: '', targetP95: undefined, targetErrorRate: undefined, monitorBaseUrl: '', monitorQueries: '', testDataId: undefined })
   visible.value = true
 }
 
@@ -107,6 +114,7 @@ async function load() {
     plans.value = await api.listPlans()
     scripts.value = await api.listScripts()
     environments.value = await api.listEnvironments()
+    testDataList.value = await api.listTestData()
   } finally {
     loading.value = false
   }
