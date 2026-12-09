@@ -30,6 +30,7 @@ import type {
   TimeSeriesPoint,
   TrendPoint,
   UiCase,
+  UiDebugResult,
   UiRun,
   UiRunnerItem
 } from '../types'
@@ -119,6 +120,8 @@ export const api = {
     http.post<UiRun>(`/ui-cases/${id}/trigger`, data).then((r) => r.data),
   listUiRuns: (caseId?: string) =>
     http.get<UiRun[]>('/ui-cases/runs', { params: { caseId } }).then((r) => r.data),
+  debugUiCase: (data: { browser?: string; steps: string; variables?: string; baseUrl?: string; runnerId?: string }) =>
+    http.post<UiDebugResult>('/ui-cases/debug', data, { timeout: 150000 }).then((r) => r.data),
 
   // UI Runner 管理
   listUiRunners: () => http.get<UiRunnerItem[]>('/ui-runners').then((r) => r.data),

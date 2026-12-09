@@ -10,6 +10,7 @@ import com.pulse.domain.UiRunner;
 import com.pulse.dto.UiTestingDtos.CiPayload;
 import com.pulse.dto.UiTestingDtos.UiCaseRequest;
 import com.pulse.dto.UiTestingDtos.UiCaseResponse;
+import com.pulse.dto.UiTestingDtos.UiDebugResponse;
 import com.pulse.dto.UiTestingDtos.UiRunCallbackRequest;
 import com.pulse.dto.UiTestingDtos.UiRunResponse;
 import com.pulse.repository.EnvironmentRepository;
@@ -23,10 +24,13 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -44,11 +48,13 @@ import org.springframework.transaction.annotation.Transactional;
 public class UiTestingService {
 
     private static final Set<String> RUN_STATUS = Set.of("PENDING", "TRIGGERED", "RUNNING", "SUCCESS", "FAILED");
+    private static final Pattern VAR_PATTERN = Pattern.compile("\\{\\{\\s*([A-Za-z0-9_.-]+)\\s*}}");
 
     private final UiCaseRepository caseRepository;
     private final UiRunRepository runRepository;
     private final EnvironmentRepository environmentRepository;
     private final UiRunnerService runnerService;
+    private final DebugBrowserService debugBrowserService;
     private final ObjectMapper objectMapper;
 
     private final HttpClient http = HttpClient.newBuilder()
@@ -270,6 +276,119 @@ public class UiTestingService {
                 // 网络抖动，下一轮再试
             }
         }
+    }
+
+    /** 编辑时试运行：优先内置浏览器；不可用时降级为静态检查（都不需要 Runner）。 */
+    public UiDebugResponse debug(String browser, String steps, String variables, String baseUrl, String runnerId) {
+        if (steps == null || steps.isBlank()) {
+            throw ApiException.badRequest("没有可执行的步骤");
+        }
+        if (debugBrowserService.isEnabled()) {
+            try {
+                return debugBrowserService.run(browser, steps, variables, baseUrl);
+            } catch (Exception e) {
+                return staticCheck(steps, variables, "内置浏览器不可用：" + (e.getMessage() == null
+                        ? e.getClass().getSimpleName() : e.getMessage()));
+            }
+        }
+        return staticCheck(steps, variables, null);
+    }
+
+    /** 无浏览器时的静态检查：动作、必填字段、变量是否定义。 */
+    private UiDebugResponse staticCheck(String stepsJson, String variablesJson, String note) {
+        List<Map<String, Object>> steps;
+        try {
+            steps = objectMapper.readValue(stepsJson, new TypeReference<List<Map<String, Object>>>() {
+            });
+        } catch (Exception e) {
+            return new UiDebugResponse("STATIC", "FAILED", "步骤 JSON 不合法", List.of());
+        }
+        if (steps == null || steps.isEmpty()) {
+            return new UiDebugResponse("STATIC", "FAILED", "没有可执行的步骤", List.of());
+        }
+        Map<String, String> vars = new LinkedHashMap<>();
+        if (variablesJson != null && !variablesJson.isBlank()) {
+            try {
+                Map<String, Object> raw = objectMapper.readValue(variablesJson,
+                        new TypeReference<Map<String, Object>>() {
+                        });
+                raw.forEach((k, v) -> vars.put(k, v == null ? "" : String.valueOf(v)));
+            } catch (Exception ignored) {
+                // 变量非法时按空处理
+            }
+        }
+        List<Map<String, Object>> results = new ArrayList<>();
+        List<String> errors = new ArrayList<>();
+        for (int i = 0; i < steps.size(); i++) {
+            Map<String, Object> step = steps.get(i);
+            String action = str(step.get("action"), "").toLowerCase();
+            String selector = substituteVars(str(step.get("selector"), ""), vars);
+            String value = substituteVars(str(step.get("value"), ""), vars);
+            String error = null;
+            if (action.equals("goto") && selector.isBlank()) {
+                error = "请填写页面路径";
+            } else if (List.of("click", "fill", "select", "asserttext", "assertvisible", "upload").contains(action)
+                    && selector.isBlank()) {
+                error = "请填写选择器";
+            } else if (action.equals("asserttext") && value.isBlank()) {
+                error = "请填写预期文本";
+            } else if (action.equals("upload") && value.isBlank()) {
+                error = "请填写文件路径";
+            } else if (action.equals("js") && value.isBlank()) {
+                error = "请填写 JS 代码";
+            }
+            if (error == null) {
+                error = undefinedVariables(str(step.get("selector"), ""), vars);
+            }
+            if (error == null) {
+                error = undefinedVariables(str(step.get("value"), ""), vars);
+            }
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("seq", i + 1);
+            result.put("action", action);
+            result.put("selector", selector);
+            result.put("value", value);
+            result.put("status", error == null ? "SUCCESS" : "FAILED");
+            result.put("durationMs", 0);
+            if (error != null) {
+                result.put("error", error);
+                errors.add("第 " + (i + 1) + " 步：" + error);
+            }
+            results.add(result);
+        }
+        String status = errors.isEmpty() ? "SUCCESS" : "FAILED";
+        String message = errors.isEmpty() ? "静态检查通过（未执行浏览器）" : String.join("；", errors);
+        if (note != null) {
+            message = note + "；" + message;
+        }
+        return new UiDebugResponse("STATIC", status, message, results);
+    }
+
+    private static String undefinedVariables(String text, Map<String, String> vars) {
+        Matcher m = VAR_PATTERN.matcher(text == null ? "" : text);
+        while (m.find()) {
+            if (!vars.containsKey(m.group(1))) {
+                return "变量 " + m.group(1) + " 未定义";
+            }
+        }
+        return null;
+    }
+
+    private static String substituteVars(String text, Map<String, String> vars) {
+        if (text == null || text.isEmpty() || vars.isEmpty()) {
+            return text;
+        }
+        Matcher m = VAR_PATTERN.matcher(text);
+        StringBuilder sb = new StringBuilder();
+        while (m.find()) {
+            m.appendReplacement(sb, Matcher.quoteReplacement(vars.getOrDefault(m.group(1), m.group(0))));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    private static String str(Object value, String defaultValue) {
+        return value == null ? defaultValue : String.valueOf(value);
     }
 
     /** CI 回调：上报最终结果。 */

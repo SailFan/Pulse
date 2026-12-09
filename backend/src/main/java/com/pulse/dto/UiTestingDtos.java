@@ -54,6 +54,22 @@ public final class UiTestingDtos {
     public record TriggerUiRequest(String environmentId, String triggerType, String runnerId) {
     }
 
+    /** 编辑时试运行：不落库，返回每步结果与截图（debug 截图以 data URL 返回）。 */
+    public record UiDebugRequest(
+            String browser,
+            String steps,
+            String variables,
+            String baseUrl,
+            String runnerId) {
+    }
+
+    public record UiDebugResponse(
+            String mode,
+            String status,
+            String message,
+            java.util.List<java.util.Map<String, Object>> steps) {
+    }
+
     public record UiRunCallbackRequest(String status, String message) {
     }
 

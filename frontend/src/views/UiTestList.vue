@@ -47,45 +47,11 @@
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="visible" :title="form.id ? '编辑 UI 用例' : '新建 UI 用例'" width="980px" top="5vh">
-      <el-form label-width="90px">
+    <el-dialog v-model="visible" :title="form.id ? '编辑 UI 用例' : '新建 UI 用例'" width="1040px" top="5vh">
+      <el-form label-width="80px">
         <el-form-item label="用例名" required>
           <el-input v-model="form.name" placeholder="如 登录-下单主流程" />
         </el-form-item>
-        <el-form-item label="浏览器">
-          <el-radio-group v-model="form.browser">
-            <el-radio-button value="chrome">Chrome</el-radio-button>
-            <el-radio-button value="firefox">Firefox</el-radio-button>
-            <el-radio-button value="webkit">WebKit</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="执行方式">
-          <el-radio-group v-model="form.executorType">
-            <el-radio-button value="CI">外部 CI</el-radio-button>
-            <el-radio-button value="RUNNER">平台 Runner</el-radio-button>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item v-if="form.executorType === 'RUNNER'" label="Runner">
-          <el-select v-model="form.runnerId" clearable placeholder="不选则自动选择在线 Runner" style="width: 100%">
-            <el-option v-for="r in runners" :key="r.id" :label="`${r.name}（${r.status}）`" :value="r.id" />
-          </el-select>
-          <div v-if="runners.length === 0" class="hint">暂无 Runner，请到「公共资源 → UI Runner 管理」注册</div>
-        </el-form-item>
-        <el-form-item label="变量">
-          <el-input v-model="form.variables" type="textarea" :rows="3"
-            placeholder='JSON，如 {"username":"alice"}；步骤里用 {{username}} 引用' />
-        </el-form-item>
-        <el-form-item label="描述">
-          <el-input v-model="form.description" placeholder="可选" />
-        </el-form-item>
-        <template v-if="form.executorType === 'CI'">
-          <el-form-item label="CI Webhook">
-            <el-input v-model="form.ciWebhook" placeholder="如 https://jenkins.example.com/job/pulse-ui/build?token=xxx" />
-          </el-form-item>
-          <el-form-item label="CI Token">
-            <el-input v-model="form.ciToken" placeholder="可选，作为 Authorization: Bearer 发送" show-password />
-          </el-form-item>
-        </template>
       </el-form>
 
       <div class="steps-head">
@@ -133,11 +99,12 @@
               controls-position="right" style="width: 100%" />
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="200">
+        <el-table-column label="操作" width="260">
           <template #default="{ $index }">
             <el-button link size="small" :disabled="$index === 0" @click="moveStep($index, -1)">上移</el-button>
             <el-button link size="small" :disabled="$index === steps.length - 1" @click="moveStep($index, 1)">下移</el-button>
             <el-button link size="small" @click="duplicateStep($index)">复制</el-button>
+            <el-button link size="small" type="success" :loading="debugLoading" @click="debugRun($index + 1)">试到此</el-button>
             <el-button link size="small" type="danger" @click="steps.splice($index, 1)">删除</el-button>
           </template>
         </el-table-column>
@@ -149,10 +116,106 @@
         </el-collapse-item>
       </el-collapse>
 
+      <el-collapse v-model="advancedOpen" style="margin-top: 10px">
+        <el-collapse-item name="advanced">
+          <template #title>
+            <span>高级设置</span>
+            <span class="adv-summary">{{ advancedSummary }}</span>
+          </template>
+          <el-form label-width="90px">
+            <el-form-item label="执行方式">
+              <el-radio-group v-model="form.executorType">
+                <el-radio-button value="RUNNER">平台 Runner</el-radio-button>
+                <el-radio-button value="CI">外部 CI</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item v-if="form.executorType === 'RUNNER'" label="Runner">
+              <el-select v-model="form.runnerId" clearable placeholder="不选则自动选择在线 Runner" style="width: 100%">
+                <el-option v-for="r in runners" :key="r.id" :label="`${r.name}（${r.status}）`" :value="r.id" />
+              </el-select>
+              <div v-if="runners.length === 0" class="hint">暂无 Runner，请到「公共资源 → UI Runner 管理」注册</div>
+            </el-form-item>
+            <el-form-item label="浏览器">
+              <el-radio-group v-model="form.browser">
+                <el-radio-button value="chrome">Chrome</el-radio-button>
+                <el-radio-button value="firefox">Firefox</el-radio-button>
+                <el-radio-button value="webkit">WebKit</el-radio-button>
+              </el-radio-group>
+            </el-form-item>
+            <el-form-item label="变量">
+              <el-input v-model="form.variables" type="textarea" :rows="3"
+                placeholder='JSON，如 {"username":"alice"}；步骤里用 {{username}} 引用' />
+            </el-form-item>
+            <el-form-item label="调试环境">
+              <el-select v-model="debugEnvId" clearable placeholder="可选：试运行时作为 baseUrl" style="width: 100%">
+                <el-option v-for="e in environments" :key="e.id" :label="`${e.name}（${e.baseUrl}）`" :value="e.id" />
+              </el-select>
+              <div class="agent-status">
+                <el-tag size="small" :type="localAgentOnline ? 'success' : 'info'">
+                  本地调试代理：{{ localAgentOnline ? '已连接' : '未连接' }}
+                </el-tag>
+                <span v-if="!localAgentOnline" class="hint">
+                  启动 ui-runner 后可直接在你电脑上执行；未启动时使用平台内置浏览器
+                </span>
+              </div>
+            </el-form-item>
+            <el-form-item label="描述">
+              <el-input v-model="form.description" placeholder="可选" />
+            </el-form-item>
+            <template v-if="form.executorType === 'CI'">
+              <el-form-item label="CI Webhook">
+                <el-input v-model="form.ciWebhook" placeholder="如 https://jenkins.example.com/job/pulse-ui/build?token=xxx" />
+              </el-form-item>
+              <el-form-item label="CI Token">
+                <el-input v-model="form.ciToken" placeholder="可选，作为 Authorization: Bearer 发送" show-password />
+              </el-form-item>
+            </template>
+          </el-form>
+        </el-collapse-item>
+      </el-collapse>
+
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
+        <el-button type="success" plain :loading="debugLoading" :disabled="steps.length === 0" @click="debugRun()">
+          试运行全部
+        </el-button>
         <el-button type="primary" :disabled="!form.name" @click="save">保存</el-button>
       </template>
+    </el-dialog>
+
+    <el-dialog v-model="debugVisible" title="试运行结果" width="920px" top="5vh">
+      <el-alert v-if="debugResult" :type="debugResult.status === 'SUCCESS' ? 'success' : 'error'" :closable="false" show-icon
+        :title="`${debugModeText}${debugResult.status === 'SUCCESS' ? '通过' : '失败'}`" :description="debugResult.message || ''" />
+      <el-table :data="debugResult?.steps || []" size="small" border style="margin-top: 12px">
+        <el-table-column prop="seq" label="#" width="45" />
+        <el-table-column prop="action" label="动作" width="120" />
+        <el-table-column prop="selector" label="选择器 / 路径" min-width="180" show-overflow-tooltip />
+        <el-table-column label="结果" width="90">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.status === 'SUCCESS' ? 'success' : 'danger'">{{ row.status }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="durationMs" label="耗时(ms)" width="90" />
+        <el-table-column prop="error" label="错误" min-width="160" show-overflow-tooltip />
+        <el-table-column label="截图" width="110">
+          <template #default="{ row }">
+            <el-image v-if="row.screenshot" :src="row.screenshot" :preview-src-list="[row.screenshot]"
+              fit="cover" style="width: 72px; height: 44px; border-radius: 4px; cursor: zoom-in" />
+            <span v-else class="muted">-</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <div v-if="debugResult" class="debug-tip">
+        <template v-if="debugResult.mode === 'LOCAL'">
+          浏览器运行在你的本机调试代理上；以 <code>HEADLESS=false</code> 启动代理可直接看到操作窗口。
+        </template>
+        <template v-else-if="debugResult.mode === 'BROWSER'">
+          截图来自平台内置无头浏览器；若后端配置 <code>pulse.debug-browser.headless=false</code>，可看到真实浏览器窗口。
+        </template>
+        <template v-else>
+          未执行浏览器，仅检查步骤字段与变量；启用本地代理或内置调试浏览器后会返回真实截图。
+        </template>
+      </div>
     </el-dialog>
 
     <el-dialog v-model="triggerVisible" title="触发 UI 执行" width="480px">
@@ -228,7 +291,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '../api'
-import type { EnvironmentItem, UiCase, UiRun, UiRunnerItem, UiStep } from '../types'
+import type { EnvironmentItem, UiCase, UiDebugResult, UiRun, UiRunnerItem, UiStep } from '../types'
 
 const list = ref<UiCase[]>([])
 const environments = ref<EnvironmentItem[]>([])
@@ -239,6 +302,19 @@ const steps = ref<UiStep[]>([])
 const form = reactive({
   id: '', name: '', description: '', browser: 'chrome', ciWebhook: '', ciToken: '',
   executorType: 'CI', runnerId: undefined as string | undefined, variables: ''
+})
+const advancedOpen = ref<string[]>([])
+const advancedSummary = computed(() => {
+  const exec = form.executorType === 'RUNNER'
+    ? (runners.value.find((r) => r.id === form.runnerId)?.name || '平台 Runner（自动）')
+    : '外部 CI'
+  let varCount = 0
+  try {
+    varCount = Object.keys(JSON.parse(form.variables || '{}')).length
+  } catch {
+    varCount = 0
+  }
+  return `执行：${exec} · ${form.browser} · 变量 ${varCount} 个`
 })
 
 const triggerVisible = ref(false)
@@ -256,14 +332,35 @@ const historyLoading = ref(false)
 const detailVisible = ref(false)
 const detailRun = ref<UiRun | null>(null)
 
+const debugEnvId = ref<string>()
+const debugVisible = ref(false)
+const debugLoading = ref(false)
+const debugResult = ref<UiDebugResult | null>(null)
+const LOCAL_AGENT_URL = 'http://127.0.0.1:9090'
+const localAgentOnline = ref(false)
+const debugModeText = computed(() =>
+  (({ BROWSER: '内置浏览器', STATIC: '静态检查', RUNNER: 'Runner', LOCAL: '本地调试代理' }) as Record<string, string>)[debugResult.value?.mode || ''] || '试运行')
 async function load() {
   loading.value = true
   try {
     list.value = await api.listUiCases()
     environments.value = await api.listEnvironments()
     runners.value = await api.listUiRunners()
+    probeLocalAgent()
   } finally {
     loading.value = false
+  }
+}
+
+async function probeLocalAgent() {
+  try {
+    const ctrl = new AbortController()
+    const timer = setTimeout(() => ctrl.abort(), 1500)
+    const res = await fetch(`${LOCAL_AGENT_URL}/api/info`, { signal: ctrl.signal })
+    clearTimeout(timer)
+    localAgentOnline.value = res.ok
+  } catch {
+    localAgentOnline.value = false
   }
 }
 
@@ -278,12 +375,15 @@ function parseSteps(raw?: string): UiStep[] {
 }
 
 function openCreate() {
+  const hasOnlineRunner = runners.value.some((r) => r.status === 'ONLINE')
   Object.assign(form, {
     id: '', name: '', description: '', browser: 'chrome', ciWebhook: '', ciToken: '',
-    executorType: 'CI', runnerId: undefined, variables: ''
+    executorType: hasOnlineRunner ? 'RUNNER' : 'CI', runnerId: undefined, variables: ''
   })
+  advancedOpen.value = []
   steps.value = [{ action: 'goto', selector: '/', timeout: 10000 }]
   visible.value = true
+  probeLocalAgent()
 }
 
 function openEdit(row: UiCase) {
@@ -299,7 +399,9 @@ function openEdit(row: UiCase) {
     variables: row.variables || ''
   })
   steps.value = parseSteps(row.steps)
+  advancedOpen.value = []
   visible.value = true
+  probeLocalAgent()
 }
 
 function addStep() {
@@ -352,9 +454,9 @@ function valuePlaceholder(row: UiStep) {
   }
 }
 
-function validateSteps(): string | null {
-  for (let i = 0; i < steps.value.length; i++) {
-    const s = steps.value[i]
+function validateSteps(list: UiStep[] = steps.value): string | null {
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i]
     const action = (s.action || '').toLowerCase()
     const selector = (s.selector || '').trim()
     const value = (s.value || '').trim()
@@ -375,8 +477,7 @@ async function save() {
   if (error) {
     ElMessage.warning(error)
     return
-  }
-  const payload = {
+  }  const payload = {
     name: form.name,
     description: form.description || undefined,
     browser: form.browser,
@@ -446,6 +547,76 @@ function openDetail(run: UiRun) {
   detailVisible.value = true
 }
 
+async function debugRun(limit?: number) {
+  const subset = limit ? steps.value.slice(0, limit) : steps.value
+  if (subset.length === 0) {
+    ElMessage.warning('没有可执行的步骤')
+    return
+  }
+  const error = validateSteps(subset)
+  if (error) {
+    ElMessage.warning(error)
+    return
+  }
+  const env = environments.value.find((e) => e.id === debugEnvId.value)
+  debugLoading.value = true
+  try {
+    if (localAgentOnline.value) {
+      const local = await runLocalDebug(subset, env?.baseUrl)
+      if (local) {
+        debugResult.value = local
+        debugVisible.value = true
+        return
+      }
+    }
+    debugResult.value = await api.debugUiCase({
+      browser: form.browser,
+      steps: JSON.stringify(subset),
+      variables: form.variables || undefined,
+      baseUrl: env?.baseUrl,
+      runnerId: form.runnerId
+    })
+    debugVisible.value = true
+  } catch (e: any) {
+    ElMessage.error(e.message || '试运行失败')
+  } finally {
+    debugLoading.value = false
+  }
+}
+
+/** 优先走本机调试代理：浏览器跑在用户电脑上，能直接看到窗口。 */
+async function runLocalDebug(subset: UiStep[], baseUrl?: string): Promise<UiDebugResult | null> {
+  try {
+    const res = await fetch(`${LOCAL_AGENT_URL}/api/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        browser: form.browser,
+        steps: JSON.stringify(subset),
+        variables: form.variables || '{}',
+        baseUrl: baseUrl || '',
+        debug: true
+      })
+    })
+    if (!res.ok) return null
+    const started = await res.json()
+    const deadline = Date.now() + 120000
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 400))
+      const poll = await fetch(`${LOCAL_AGENT_URL}/api/run/${started.runId}`)
+      if (!poll.ok) continue
+      const data = await poll.json()
+      if (data.status === 'SUCCESS' || data.status === 'FAILED') {
+        return { mode: 'LOCAL', status: data.status, message: data.message, steps: data.steps || [] }
+      }
+    }
+    return null
+  } catch {
+    localAgentOnline.value = false
+    return null
+  }
+}
+
 function runnerName(id?: string) {
   if (!id) return '自动选择'
   return runners.value.find((r) => r.id === id)?.name || 'Runner'
@@ -471,6 +642,12 @@ onMounted(load)
   color: #909399;
   font-size: 12px;
   margin-left: 8px;
+}
+.adv-summary {
+  margin-left: 12px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #909399;
 }
 .steps-json {
   margin: 0;
@@ -502,5 +679,20 @@ onMounted(load)
   font-size: 12px;
   color: #909399;
   margin-top: 4px;
+}
+.debug-tip {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #909399;
+}
+.agent-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+.muted {
+  color: #c0c4cc;
 }
 </style>

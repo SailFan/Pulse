@@ -24,3 +24,7 @@ data/
 # OS
 .DS_Store
 Thumbs.db
+
+# UI Runner
+ui-runner/node_modules/
+ui-runner/artifacts/

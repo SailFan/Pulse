@@ -17,6 +17,8 @@ const os = require('os');
 
 const PORT = Number(process.env.PORT || 9090);
 const MODE = (process.env.RUNNER_MODE || 'mock').toLowerCase();
+const HEADLESS = String(process.env.HEADLESS || 'true').toLowerCase() !== 'false';
+const SLOWMO = Number(process.env.SLOWMO || 0);
 const ARTIFACT_DIR = process.env.ARTIFACT_DIR || path.join(__dirname, 'artifacts');
 const VERSION = '1.0.0';
 
@@ -30,6 +32,13 @@ function sendJson(res, code, data) {
   const body = JSON.stringify(data);
   res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(body);
+}
+
+function allowedOrigins() {
+  return (process.env.CORS_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 function readBody(req) {
@@ -56,6 +65,15 @@ function substitute(text, vars) {
 
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+async function snapshot(page) {
+  try {
+    const buf = await page.screenshot({ type: 'jpeg', quality: 60 });
+    return 'data:image/jpeg;base64,' + buf.toString('base64');
+  } catch {
+    return null;
+  }
 }
 
 async function executeMock(run, payload, steps, vars) {
@@ -87,8 +105,7 @@ async function executeMock(run, payload, steps, vars) {
   run.finishedAt = nowIso();
 }
 
-async function executePlaywright(run, payload, steps, vars) {
-  let playwright;
+async function executePlaywright(run, payload, steps, vars) {  let playwright;
   try {
     playwright = require('playwright');
   } catch (e) {
@@ -100,7 +117,7 @@ async function executePlaywright(run, payload, steps, vars) {
   const browserName = String(payload.browser || 'chrome').toLowerCase();
   const engine = browserName.includes('firefox') ? 'firefox'
     : browserName.includes('webkit') ? 'webkit' : 'chromium';
-  const browser = await playwright[engine].launch({ headless: true });
+  const browser = await playwright[engine].launch({ headless: HEADLESS, slowMo: SLOWMO });
   const context = await browser.newContext();
   const page = await context.newPage();
   const baseUrl = payload.baseUrl || '';
@@ -148,15 +165,22 @@ async function executePlaywright(run, payload, steps, vars) {
           default:
             throw new Error(`不支持的动作: ${step.action}`);
         }
-        run.steps.push({
+        const stepResult = {
           seq: i + 1, action: step.action, selector, value,
           status: 'SUCCESS', durationMs: Date.now() - started, error: null
-        });
+        };
+        if (payload.debug) {
+          const shot = await snapshot(page);
+          if (shot) stepResult.screenshot = shot;
+        }
+        run.steps.push(stepResult);
       } catch (e) {
+        const debugShot = payload.debug ? await snapshot(page) : null;
         run.steps.push({
           seq: i + 1, action: step.action, selector, value,
           status: 'FAILED', durationMs: Date.now() - started,
-          error: e && e.message ? e.message : String(e)
+          error: e && e.message ? e.message : String(e),
+          ...(debugShot ? { screenshot: debugShot } : {})
         });
         const dir = path.join(ARTIFACT_DIR, run.id);
         fs.mkdirSync(dir, { recursive: true });
@@ -205,6 +229,20 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const pathname = url.pathname;
 
+  const origin = req.headers.origin;
+  const allowed = allowedOrigins();
+  if (origin && (allowed.includes('*') || allowed.includes(origin))) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
   if (req.method === 'GET' && pathname === '/api/info') {
     return sendJson(res, 200, {
       status: 'UP',
@@ -245,6 +283,6 @@ const server = http.createServer(async (req, res) => {
   sendJson(res, 404, { message: 'not found' });
 });
 
-server.listen(PORT, () => {
-  console.log(`Pulse UI Runner listening on :${PORT} (mode=${MODE}, artifacts=${ARTIFACT_DIR})`);
+server.listen(PORT, process.env.HOST || '0.0.0.0', () => {
+  console.log(`Pulse UI Runner listening on :${PORT} (mode=${MODE}, headless=${HEADLESS}, artifacts=${ARTIFACT_DIR})`);
 });

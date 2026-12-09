@@ -22,6 +22,10 @@ pulse:
     base-url: ${PULSE_INJECTOR_URL:http://localhost:8090}
   report:
     dir: ${PULSE_REPORT_DIR:./data/reports}
+  # 编辑期 UI 试运行的内置浏览器（Playwright）；生产可关闭
+  debug-browser:
+    enabled: ${PULSE_DEBUG_BROWSER_ENABLED:true}
+    headless: ${PULSE_DEBUG_BROWSER_HEADLESS:true}
 
 management:
   endpoints:

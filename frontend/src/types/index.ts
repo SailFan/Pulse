@@ -531,3 +531,21 @@ export interface UiRunnerItem {
   memTotalBytes?: number
   createdAt: string
 }
+
+export interface UiDebugStep {
+  seq: number
+  action?: string
+  selector?: string
+  value?: string
+  status?: string
+  durationMs?: number
+  error?: string
+  screenshot?: string
+}
+
+export interface UiDebugResult {
+  mode: string
+  status: string
+  message?: string
+  steps: UiDebugStep[]
+}

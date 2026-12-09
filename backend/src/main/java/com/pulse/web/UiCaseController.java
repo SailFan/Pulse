@@ -3,6 +3,8 @@ package com.pulse.web;
 import com.pulse.dto.UiTestingDtos.TriggerUiRequest;
 import com.pulse.dto.UiTestingDtos.UiCaseRequest;
 import com.pulse.dto.UiTestingDtos.UiCaseResponse;
+import com.pulse.dto.UiTestingDtos.UiDebugRequest;
+import com.pulse.dto.UiTestingDtos.UiDebugResponse;
 import com.pulse.dto.UiTestingDtos.UiRunCallbackRequest;
 import com.pulse.dto.UiTestingDtos.UiRunResponse;
 import com.pulse.service.UiTestingService;
@@ -52,10 +54,15 @@ public class UiCaseController {
         service.delete(id);
     }
 
+    /** 编辑时试运行：直接调用 Runner，返回每步结果和截图。 */
+    @PostMapping("/debug")
+    public UiDebugResponse debug(@RequestBody UiDebugRequest req) {
+        return service.debug(req.browser(), req.steps(), req.variables(), req.baseUrl(), req.runnerId());
+    }
+
     @PostMapping("/{id}/trigger")
     public UiRunResponse trigger(@PathVariable String id,
-                                 @RequestBody(required = false) TriggerUiRequest req) {
-        return service.trigger(id,
+                                 @RequestBody(required = false) TriggerUiRequest req) {        return service.trigger(id,
                 req == null ? "MANUAL" : req.triggerType(),
                 req == null ? null : req.environmentId(),
                 req == null ? null : req.runnerId());
