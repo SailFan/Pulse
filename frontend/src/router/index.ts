@@ -5,6 +5,9 @@ const router = createRouter({
   routes: [
     { path: '/', redirect: '/plans' },
 
+    // 大模型助手
+    { path: '/ai-chat', name: 'ai-chat', component: () => import('../views/AiChat.vue'), meta: { title: 'AI 助手' } },
+
     // 横切：跨类型测试计划
     { path: '/test-plans', name: 'test-plans', component: () => import('../views/TestPlanList.vue') },
     { path: '/test-plans/:id', name: 'test-plan-detail', component: () => import('../views/TestPlanDetail.vue'), props: true },
@@ -28,7 +31,8 @@ const router = createRouter({
     { path: '/environments', name: 'environments', component: () => import('../views/EnvironmentList.vue') },
     { path: '/test-data', name: 'test-data', component: () => import('../views/TestDataList.vue') },
     { path: '/credentials', name: 'credentials', component: () => import('../views/CredentialList.vue') },
-    { path: '/injectors', name: 'injectors', component: () => import('../views/InjectorList.vue') }
+    { path: '/injectors', name: 'injectors', component: () => import('../views/InjectorList.vue') },
+    { path: '/ui-runners', name: 'ui-runners', component: () => import('../views/UiRunnerList.vue') }
   ]
 })
 

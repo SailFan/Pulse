@@ -45,11 +45,13 @@ public class Environment {
     @Column(columnDefinition = "TEXT")
     private String headers;
 
+    /** 环境变量（JSON 对象文本），可在请求中用 {{变量名}} 引用，也可由前置脚本写入 */
+    @Column(columnDefinition = "TEXT")
+    private String variables;
+
     /** 连接超时（毫秒） */
     @Column(name = "connect_timeout_ms")
-    private Integer connectTimeoutMs;
-
-    /** 读超时（毫秒） */
+    private Integer connectTimeoutMs;    /** 读超时（毫秒） */
     @Column(name = "read_timeout_ms")
     private Integer readTimeoutMs;
 

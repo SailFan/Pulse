@@ -13,6 +13,7 @@ public final class EnvironmentDtos {
             @NotBlank(message = "baseUrl 不能为空") String baseUrl,
             String description,
             String headers,
+            String variables,
             Integer connectTimeoutMs,
             Integer readTimeoutMs,
             String credentialId) {
@@ -25,6 +26,7 @@ public final class EnvironmentDtos {
             String baseUrl,
             String description,
             String headers,
+            String variables,
             Integer connectTimeoutMs,
             Integer readTimeoutMs,
             String credentialId) {

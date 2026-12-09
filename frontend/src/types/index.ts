@@ -41,6 +41,7 @@ export interface EnvironmentItem {
   baseUrl: string
   description?: string
   headers?: string
+  variables?: string
   connectTimeoutMs?: number
   readTimeoutMs?: number
   credentialId?: string
@@ -309,11 +310,46 @@ export interface ApiDefinition {
   name: string
   method: string
   path: string
+  serviceId?: string
+  serviceName?: string
+  directoryId?: string
+  directoryName?: string
   description?: string
   headers?: string
   queryParams?: string
   body?: string
+  preRequestScript?: string
+  responseExtractors?: string
   createdAt: string
+  updatedAt?: string
+}
+
+export interface ApiServiceItem {
+  id: string
+  name: string
+  code?: string
+  description?: string
+  owner?: string
+  apiCount: number
+  directoryCount: number
+  createdAt: string
+  updatedAt?: string
+}
+
+export interface ApiDirectoryItem {
+  id: string
+  serviceId: string
+  name: string
+  apiCount: number
+}
+
+export interface ApiServiceEnvItem {
+  id: string
+  serviceId: string
+  environmentId: string
+  environmentName: string
+  baseUrl?: string
+  headers?: string
   updatedAt?: string
 }
 
@@ -340,6 +376,8 @@ export interface ApiCollectionDetail {
   name: string
   description?: string
   items: ApiCollectionItemRef[]
+  variables: Record<string, string>
+  lastRunAt?: string
   createdAt: string
   updatedAt?: string
 }
@@ -353,6 +391,9 @@ export interface ApiCallResult {
   passed: boolean
   error?: string
   responseSnippet?: string
+  extracted?: Record<string, string>
+  variables?: Record<string, string>
+  warnings?: string[]
 }
 
 export interface ApiRun {
@@ -366,6 +407,7 @@ export interface ApiRun {
   failed: number
   durationMs: number
   results: ApiCallResult[]
+  variables: Record<string, string>
   createdAt: string
 }
 
@@ -393,6 +435,9 @@ export interface UiCase {
   stepCount: number
   ciWebhook?: string
   ciEnabled: boolean
+  executorType?: string
+  runnerId?: string
+  variables?: string
   createdAt: string
   updatedAt?: string
 }
@@ -411,6 +456,78 @@ export interface UiRun {
   status: string
   triggerType: string
   message?: string
+  runnerId?: string
+  steps?: UiRunStep[]
+  artifacts?: UiArtifact[]
   createdAt: string
   updatedAt?: string
+}
+
+export interface ApiImportResult {
+  format: string
+  serviceId: string
+  serviceName: string
+  total: number
+  imported: number
+  skipped: number
+  directories: number
+  errors: string[]
+}
+
+// ------------------------------ 大模型助手 ------------------------------
+
+export interface AiToolTrace {
+  name: string
+  arguments: string
+  result: string
+  success: boolean
+}
+
+export interface AiChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+  tools?: AiToolTrace[]
+}
+
+export interface AiChatResult {
+  content: string
+  tools: AiToolTrace[]
+}
+
+export interface PerfGenerateResult {
+  scriptId: string
+  planId: string
+  className: string
+  script: string
+  warnings: string[]
+}
+
+export interface UiRunStep {
+  seq: number
+  action?: string
+  selector?: string
+  value?: string
+  status?: string
+  durationMs?: number
+  error?: string
+}
+
+export interface UiArtifact {
+  type?: string
+  name?: string
+  path?: string
+}
+
+export interface UiRunnerItem {
+  id: string
+  name: string
+  baseUrl: string
+  status: string
+  lastHeartbeat?: string
+  browser?: string
+  version?: string
+  systemCpu?: number
+  memUsedBytes?: number
+  memTotalBytes?: number
+  createdAt: string
 }

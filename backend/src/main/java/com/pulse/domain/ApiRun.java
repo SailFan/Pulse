@@ -51,6 +51,11 @@ public class ApiRun {
     @Column(columnDefinition = "TEXT")
     private String resultsJson;
 
+    /** 本次运行结束时的变量快照（JSON 对象），用于集合工作区显示当前参数 */
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String variablesJson;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 }

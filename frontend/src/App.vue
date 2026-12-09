@@ -4,6 +4,10 @@
       <div class="logo">⚡ Pulse 测试平台</div>
       <el-menu router :default-active="$route.path" :default-openeds="['exec', 'api', 'res']" class="menu"
         background-color="#1f2937" text-color="#cbd5e1" active-text-color="#409eff">
+        <el-menu-item index="/ai-chat">
+          <el-icon><ChatDotRound /></el-icon>
+          <span>AI 助手</span>
+        </el-menu-item>
         <el-menu-item index="/tasks">
           <el-icon><List /></el-icon>
           <span>任务看板</span>
@@ -17,7 +21,6 @@
             <el-icon><Connection /></el-icon>
             <span>接口测试</span>
           </template>
-          <el-menu-item index="/interfaces">接口管理</el-menu-item>
           <el-menu-item index="/collections">用例集合</el-menu-item>
         </el-sub-menu>
         <el-sub-menu index="exec">
@@ -34,10 +37,12 @@
             <span>公共资源</span>
           </template>
           <el-menu-item index="/scripts">脚本管理</el-menu-item>
+          <el-menu-item index="/interfaces">接口管理</el-menu-item>
           <el-menu-item index="/environments">环境管理</el-menu-item>
           <el-menu-item index="/test-data">测试数据管理</el-menu-item>
           <el-menu-item index="/credentials">凭证管理</el-menu-item>
           <el-menu-item index="/injectors">Injector 管理</el-menu-item>
+          <el-menu-item index="/ui-runners">UI Runner 管理</el-menu-item>
         </el-sub-menu>
       </el-menu>
     </el-aside>

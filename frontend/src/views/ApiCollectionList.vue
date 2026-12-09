@@ -1,10 +1,16 @@
 <template>
   <div>
     <div class="page-toolbar">
-      <h3>用例集合</h3>
-      <el-button type="primary" @click="openCreate">
-        <el-icon style="margin-right: 4px"><Plus /></el-icon>新建集合
-      </el-button>
+      <div>
+        <h3 style="margin: 0">用例集合</h3>
+        <div class="subtitle">接口测试 · 编排公共资源中的接口定义</div>
+      </div>
+      <div>
+        <el-button @click="$router.push('/interfaces')">接口管理</el-button>
+        <el-button type="primary" @click="openCreate">
+          <el-icon style="margin-right: 4px"><Plus /></el-icon>新建集合
+        </el-button>
+      </div>
     </div>
 
     <el-table :data="list" v-loading="loading" stripe empty-text="暂无用例集合，点击右上角新建">
@@ -43,6 +49,18 @@
       <div class="drawer-toolbar">
         <el-button size="small" type="primary" @click="openAddItems">添加接口</el-button>
         <el-button size="small" type="success" @click="openRunFromDetail">运行集合</el-button>
+      </div>
+      <div class="vars-panel">
+        <div class="vars-title">
+          当前参数
+          <span v-if="detail?.lastRunAt" class="muted">（上次运行 {{ fmt(detail.lastRunAt) }}）</span>
+        </div>
+        <div v-if="detail && Object.keys(detail.variables || {}).length" class="vars-tags">
+          <el-tag v-for="(v, k) in detail.variables" :key="k" size="small" style="margin: 2px">
+            {{ k }}: {{ v }}
+          </el-tag>
+        </div>
+        <span v-else class="muted">暂无参数；运行集合后显示本次运行变量</span>
       </div>
       <el-table :data="detail?.items || []" stripe size="small" empty-text="集合内暂无接口">
         <el-table-column label="顺序" width="70">
@@ -101,19 +119,33 @@
         </el-tag>
         <span>共 {{ runResult.total }} · 通过 {{ runResult.passed }} · 失败 {{ runResult.failed }} · 耗时 {{ runResult.durationMs }}ms</span>
       </div>
+      <div v-if="runResult && Object.keys(runResult.variables || {}).length" class="run-vars">
+        <span class="vars-label">运行后参数：</span>
+        <el-tag v-for="(v, k) in runResult.variables" :key="k" size="small" style="margin: 2px">
+          {{ k }}: {{ v }}
+        </el-tag>
+      </div>
       <el-table :data="runResult?.results || []" size="small" stripe max-height="420">
         <el-table-column label="结果" width="80">
           <template #default="{ row }">
             <el-tag :type="row.passed ? 'success' : 'danger'" size="small">{{ row.passed ? '通过' : '失败' }}</el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="name" label="接口" min-width="140" show-overflow-tooltip />
+        <el-table-column prop="name" label="接口" min-width="130" show-overflow-tooltip />
         <el-table-column label="方法" width="80">
           <template #default="{ row }">{{ row.method }}</template>
         </el-table-column>
         <el-table-column prop="status" label="状态码" width="80" />
         <el-table-column prop="durationMs" label="耗时(ms)" width="90" />
-        <el-table-column label="错误 / 响应" min-width="240" show-overflow-tooltip>
+        <el-table-column label="提取变量" min-width="150">
+          <template #default="{ row }">
+            <el-tag v-for="(v, k) in row.extracted || {}" :key="k" size="small" type="success" style="margin: 1px">
+              {{ k }}: {{ v }}
+            </el-tag>
+            <span v-if="!row.extracted || Object.keys(row.extracted).length === 0" class="muted">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="错误 / 响应" min-width="200" show-overflow-tooltip>
           <template #default="{ row }">{{ row.error || row.responseSnippet || '-' }}</template>
         </el-table-column>
       </el-table>
@@ -263,6 +295,9 @@ async function doRun() {
     runResult.value = await api.runApiCollection(runCollectionId.value, runEnvId.value)
     runVisible.value = false
     resultVisible.value = true
+    if (detail.value && detail.value.id === runCollectionId.value) {
+      detail.value = await api.getApiCollection(detail.value.id)
+    }
   } catch (e: any) {
     ElMessage.error(e.message || '运行失败')
   } finally {
@@ -294,11 +329,43 @@ onMounted(load)
   gap: 8px;
   margin-bottom: 12px;
 }
+.subtitle {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
+}
 .run-summary {
   display: flex;
   align-items: center;
   gap: 12px;
   margin-bottom: 10px;
   font-size: 13px;
+}
+.vars-panel {
+  background: #f8fafc;
+  border: 1px solid #ebeef5;
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+.vars-title {
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 6px;
+}
+.vars-tags {
+  line-height: 1.9;
+}
+.vars-label {
+  color: #909399;
+}
+.run-vars {
+  margin-bottom: 10px;
+  font-size: 12px;
+  line-height: 1.9;
+}
+.muted {
+  color: #909399;
 }
 </style>

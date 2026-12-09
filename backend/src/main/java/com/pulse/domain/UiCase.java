@@ -49,6 +49,19 @@ public class UiCase {
     @Column(name = "ci_token")
     private String ciToken;
 
+    /** 执行方式：CI（外部流水线） / RUNNER（平台内置 UI Runner） */
+    @Column(name = "executor_type")
+    private String executorType;
+
+    /** 指定 UI Runner（可空表示自动选择在线节点） */
+    @Column(name = "runner_id")
+    private String runnerId;
+
+    /** 用例变量（JSON 对象），步骤里可用 {{变量}} 引用 */
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String variables;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

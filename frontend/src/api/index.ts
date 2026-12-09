@@ -1,13 +1,19 @@
 import http from './http'
 import type {
+  AiChatResult,
   ApiCallResult,
   ApiCollection,
   ApiCollectionDetail,
   ApiDefinition,
+  ApiDirectoryItem,
+  ApiImportResult,
   ApiRun,
   ApiRunSummary,
+  ApiServiceEnvItem,
+  ApiServiceItem,
   CredentialItem,
   EnvironmentItem,
+  PerfGenerateResult,
   InjectorItem,
   PlanDetail,
   PlanItem,
@@ -24,7 +30,8 @@ import type {
   TimeSeriesPoint,
   TrendPoint,
   UiCase,
-  UiRun
+  UiRun,
+  UiRunnerItem
 } from '../types'
 
 export const api = {
@@ -57,6 +64,32 @@ export const api = {
   deleteApiDef: (id: string) => http.delete(`/api-defs/${id}`).then((r) => r.data),
   debugApiDef: (id: string, environmentId?: string) =>
     http.post<ApiCallResult>(`/api-defs/${id}/debug`, null, { params: { environmentId } }).then((r) => r.data),
+  importApis: (data: { fileName?: string; content: string; serviceId?: string; environmentId?: string }) =>
+    http.post<ApiImportResult>('/api-defs/import', data).then((r) => r.data),
+  generatePerfScenario: (id: string, data: { name?: string; environmentId: string; targetP95?: number; targetErrorRate?: number; testDataId?: string }) =>
+    http.post<PerfGenerateResult>(`/api-defs/${id}/perf-scenario`, data).then((r) => r.data),
+
+  // 大模型助手
+  aiChat: (data: { credentialId: string; messages: { role: string; content: string }[] }) =>
+    http.post<AiChatResult>('/ai/chat', data, { timeout: 300000 }).then((r) => r.data),
+
+  // 服务 / 目录 / 服务环境配置
+  listApiServices: () => http.get<ApiServiceItem[]>('/api-services').then((r) => r.data),
+  createApiService: (data: { name: string; code?: string; description?: string; owner?: string }) =>
+    http.post<ApiServiceItem>('/api-services', data).then((r) => r.data),
+  updateApiService: (id: string, data: { name: string; code?: string; description?: string; owner?: string }) =>
+    http.put<ApiServiceItem>(`/api-services/${id}`, data).then((r) => r.data),
+  deleteApiService: (id: string) => http.delete(`/api-services/${id}`).then((r) => r.data),
+  listApiDirectories: (serviceId: string) =>
+    http.get<ApiDirectoryItem[]>(`/api-services/${serviceId}/directories`).then((r) => r.data),
+  createApiDirectory: (serviceId: string, name: string) =>
+    http.post<ApiDirectoryItem>(`/api-services/${serviceId}/directories`, { name }).then((r) => r.data),
+  deleteApiDirectory: (directoryId: string) =>
+    http.delete(`/api-services/directories/${directoryId}`).then((r) => r.data),
+  listApiServiceEnvs: (serviceId: string) =>
+    http.get<ApiServiceEnvItem[]>(`/api-services/${serviceId}/envs`).then((r) => r.data),
+  upsertApiServiceEnv: (serviceId: string, data: { environmentId: string; baseUrl?: string; headers?: string }) =>
+    http.post<ApiServiceEnvItem>(`/api-services/${serviceId}/envs`, data).then((r) => r.data),
 
   // 用例集合
   listApiCollections: () => http.get<ApiCollection[]>('/api-collections').then((r) => r.data),
@@ -82,10 +115,18 @@ export const api = {
   updateUiCase: (id: string, data: Partial<UiCase>) =>
     http.put<UiCase>(`/ui-cases/${id}`, data).then((r) => r.data),
   deleteUiCase: (id: string) => http.delete(`/ui-cases/${id}`).then((r) => r.data),
-  triggerUiCase: (id: string, data: { environmentId?: string; triggerType?: string }) =>
+  triggerUiCase: (id: string, data: { environmentId?: string; triggerType?: string; runnerId?: string }) =>
     http.post<UiRun>(`/ui-cases/${id}/trigger`, data).then((r) => r.data),
   listUiRuns: (caseId?: string) =>
     http.get<UiRun[]>('/ui-cases/runs', { params: { caseId } }).then((r) => r.data),
+
+  // UI Runner 管理
+  listUiRunners: () => http.get<UiRunnerItem[]>('/ui-runners').then((r) => r.data),
+  createUiRunner: (data: { name: string; baseUrl: string }) =>
+    http.post<UiRunnerItem>('/ui-runners', data).then((r) => r.data),
+  updateUiRunner: (id: string, data: { name: string; baseUrl: string }) =>
+    http.put<UiRunnerItem>(`/ui-runners/${id}`, data).then((r) => r.data),
+  deleteUiRunner: (id: string) => http.delete(`/ui-runners/${id}`).then((r) => r.data),
 
   // 测试数据
   listTestData: () => http.get<TestDataItem[]>('/test-data').then((r) => r.data),
@@ -136,6 +177,7 @@ export const api = {
     baseUrl: string
     description?: string
     headers?: string
+    variables?: string
     connectTimeoutMs?: number
     readTimeoutMs?: number
     credentialId?: string
@@ -146,6 +188,7 @@ export const api = {
     baseUrl: string
     description?: string
     headers?: string
+    variables?: string
     connectTimeoutMs?: number
     readTimeoutMs?: number
     credentialId?: string

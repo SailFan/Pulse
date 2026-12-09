@@ -38,6 +38,14 @@ public class ApiDefinition {
     @Column(nullable = false)
     private String path;
 
+    /** 所属服务（一级归类，可空=未分类） */
+    @Column(name = "service_id")
+    private String serviceId;
+
+    /** 所属目录（二级归类，可空=服务根） */
+    @Column(name = "directory_id")
+    private String directoryId;
+
     private String description;
 
     /** 请求头（JSON 对象文本） */
@@ -54,6 +62,16 @@ public class ApiDefinition {
     @Lob
     @Column(columnDefinition = "TEXT")
     private String body;
+
+    /** 前置脚本（JS）：发送前执行，可用 pm.environment.set 设置环境变量 */
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String preRequestScript;
+
+    /** 响应提取配置（JSON 数组）：{variable, source, expression, defaultValue, scope} */
+    @Lob
+    @Column(columnDefinition = "TEXT")
+    private String responseExtractors;
 
     @Column(nullable = false, updatable = false)
     private Instant createdAt;

@@ -15,6 +15,12 @@
         </template>
       </el-table-column>
       <el-table-column prop="baseUrl" label="baseUrl" min-width="230" show-overflow-tooltip />
+      <el-table-column label="环境变量" width="110">
+        <template #default="{ row }">
+          <el-tag v-if="varCount(row.variables) > 0" size="small" type="success">{{ varCount(row.variables) }} 个</el-tag>
+          <span v-else>-</span>
+        </template>
+      </el-table-column>
       <el-table-column label="超时(连接/读 ms)" width="150">
         <template #default="{ row }">
           {{ row.connectTimeoutMs || '-' }} / {{ row.readTimeoutMs || '-' }}
@@ -50,6 +56,11 @@
         <el-form-item label="headers">
           <el-input v-model="form.headers" type="textarea" :rows="2"
             placeholder='JSON，如 {"Authorization":"Bearer xxx"}' />
+        </el-form-item>
+        <el-form-item label="环境变量">
+          <el-input v-model="form.variables" type="textarea" :rows="3"
+            placeholder='JSON，如 {"token":"abc","userId":1001}' />
+          <div class="hint">请求中用 <code v-text="'{{变量名}}'"></code> 引用；前置脚本可用 <code>pm.environment.set('token', 'xxx')</code> 写入，写入后自动保存到环境。</div>
         </el-form-item>
         <el-form-item label="连接超时(ms)">
           <el-input-number v-model="form.connectTimeoutMs" :min="0" :step="100" placeholder="可选" />
@@ -89,6 +100,7 @@ const form = reactive({
   baseUrl: '',
   description: '',
   headers: '',
+  variables: '',
   connectTimeoutMs: undefined as number | undefined,
   readTimeoutMs: undefined as number | undefined,
   credentialId: undefined as string | undefined
@@ -96,6 +108,16 @@ const form = reactive({
 
 const typeTag = (t: string): any =>
   (({ TEST: 'info', STAGING: 'warning', PERF: 'primary', PROD: 'danger' }) as Record<string, any>)[t] || 'info'
+
+function varCount(v?: string): number {
+  if (!v) return 0
+  try {
+    const obj = JSON.parse(v)
+    return obj && typeof obj === 'object' ? Object.keys(obj).length : 0
+  } catch {
+    return 0
+  }
+}
 
 function openCreate() {
   editing.value = null
@@ -105,6 +127,7 @@ function openCreate() {
     baseUrl: '',
     description: '',
     headers: '',
+    variables: '',
     connectTimeoutMs: undefined,
     readTimeoutMs: undefined,
     credentialId: undefined
@@ -120,6 +143,7 @@ function openEdit(row: EnvironmentItem) {
     baseUrl: row.baseUrl,
     description: row.description || '',
     headers: row.headers || '',
+    variables: row.variables || '',
     connectTimeoutMs: row.connectTimeoutMs,
     readTimeoutMs: row.readTimeoutMs,
     credentialId: row.credentialId
@@ -144,6 +168,7 @@ async function save() {
     baseUrl: form.baseUrl,
     description: form.description || undefined,
     headers: form.headers || undefined,
+    variables: form.variables || undefined,
     connectTimeoutMs: form.connectTimeoutMs,
     readTimeoutMs: form.readTimeoutMs,
     credentialId: form.credentialId
@@ -172,3 +197,12 @@ async function remove(row: EnvironmentItem) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.hint {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 6px;
+  line-height: 1.7;
+}
+</style>

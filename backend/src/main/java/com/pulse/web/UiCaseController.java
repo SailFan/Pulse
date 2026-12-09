@@ -57,7 +57,8 @@ public class UiCaseController {
                                  @RequestBody(required = false) TriggerUiRequest req) {
         return service.trigger(id,
                 req == null ? "MANUAL" : req.triggerType(),
-                req == null ? null : req.environmentId());
+                req == null ? null : req.environmentId(),
+                req == null ? null : req.runnerId());
     }
 
     @GetMapping("/runs")

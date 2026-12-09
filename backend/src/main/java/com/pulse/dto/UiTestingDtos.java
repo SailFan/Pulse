@@ -15,7 +15,10 @@ public final class UiTestingDtos {
             String browser,
             String steps,
             String ciWebhook,
-            String ciToken) {
+            String ciToken,
+            String executorType,
+            String runnerId,
+            String variables) {
     }
 
     public record UiCaseResponse(
@@ -27,6 +30,9 @@ public final class UiTestingDtos {
             int stepCount,
             String ciWebhook,
             boolean ciEnabled,
+            String executorType,
+            String runnerId,
+            String variables,
             Instant createdAt,
             Instant updatedAt) {
     }
@@ -38,11 +44,14 @@ public final class UiTestingDtos {
             String status,
             String triggerType,
             String message,
+            String runnerId,
+            java.util.List<java.util.Map<String, Object>> steps,
+            java.util.List<java.util.Map<String, Object>> artifacts,
             Instant createdAt,
             Instant updatedAt) {
     }
 
-    public record TriggerUiRequest(String environmentId, String triggerType) {
+    public record TriggerUiRequest(String environmentId, String triggerType, String runnerId) {
     }
 
     public record UiRunCallbackRequest(String status, String message) {

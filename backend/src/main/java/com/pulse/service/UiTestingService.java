@@ -1,10 +1,12 @@
 package com.pulse.service;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.pulse.common.ApiException;
 import com.pulse.domain.Environment;
 import com.pulse.domain.UiCase;
 import com.pulse.domain.UiRun;
+import com.pulse.domain.UiRunner;
 import com.pulse.dto.UiTestingDtos.CiPayload;
 import com.pulse.dto.UiTestingDtos.UiCaseRequest;
 import com.pulse.dto.UiTestingDtos.UiCaseResponse;
@@ -20,26 +22,33 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * UI 测试：用例编排 + CI 触发 + 回调。
- * 平台不内置浏览器，执行交给 CI（Playwright/Selenium），这样天然适配持续集成。
+ * UI 测试：用例编排 + 两种执行方式。
+ * <ul>
+ *   <li>CI：平台触发外部流水线（Webhook），CI 执行后回调；</li>
+ *   <li>RUNNER：平台把用例下发给独立 UI Runner（Playwright），轮询执行结果与截图。</li>
+ * </ul>
  */
 @Service
 @RequiredArgsConstructor
 public class UiTestingService {
 
-    private static final Set<String> RUN_STATUS = Set.of("PENDING", "TRIGGERED", "SUCCESS", "FAILED");
+    private static final Set<String> RUN_STATUS = Set.of("PENDING", "TRIGGERED", "RUNNING", "SUCCESS", "FAILED");
 
     private final UiCaseRepository caseRepository;
     private final UiRunRepository runRepository;
     private final EnvironmentRepository environmentRepository;
+    private final UiRunnerService runnerService;
     private final ObjectMapper objectMapper;
 
     private final HttpClient http = HttpClient.newBuilder()
@@ -65,6 +74,9 @@ public class UiTestingService {
                 .steps(req.steps())
                 .ciWebhook(req.ciWebhook())
                 .ciToken(req.ciToken())
+                .executorType(normalizeExecutor(req.executorType()))
+                .runnerId(req.runnerId())
+                .variables(req.variables())
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
@@ -80,9 +92,11 @@ public class UiTestingService {
         c.setSteps(req.steps());
         c.setCiWebhook(req.ciWebhook());
         if (req.ciToken() != null) {
-            // 允许显式传空串清空 token；不传则保留原 token
             c.setCiToken(req.ciToken().isBlank() ? null : req.ciToken());
         }
+        c.setExecutorType(normalizeExecutor(req.executorType()));
+        c.setRunnerId(req.runnerId());
+        c.setVariables(req.variables());
         c.setUpdatedAt(Instant.now());
         return toResponse(caseRepository.save(c));
     }
@@ -93,9 +107,9 @@ public class UiTestingService {
         caseRepository.deleteById(id);
     }
 
-    /** 触发一次执行：有 Webhook 就调用 CI，否则置为 PENDING 等 CI 回调。 */
+    /** 触发一次执行：RUNNER 下发给独立 Runner；CI 走 Webhook。 */
     @Transactional
-    public UiRunResponse trigger(String caseId, String triggerType, String environmentId) {
+    public UiRunResponse trigger(String caseId, String triggerType, String environmentId, String runnerIdOverride) {
         UiCase c = findCase(caseId);
         String baseUrl = null;
         if (environmentId != null && !environmentId.isBlank()) {
@@ -103,7 +117,7 @@ public class UiTestingService {
             baseUrl = env == null ? null : env.getBaseUrl();
         }
         Instant now = Instant.now();
-        UiRun run = UiRun.builder()
+        UiRun run = runRepository.save(UiRun.builder()
                 .id(UUID.randomUUID().toString())
                 .caseId(c.getId())
                 .caseName(c.getName())
@@ -111,15 +125,76 @@ public class UiTestingService {
                 .triggerType(triggerType == null || triggerType.isBlank() ? "MANUAL" : triggerType)
                 .createdAt(now)
                 .updatedAt(now)
-                .build();
-        run = runRepository.save(run);
+                .build());
+
+        if ("RUNNER".equals(c.getExecutorType())) {
+            return triggerRunner(c, run, baseUrl, runnerIdOverride);
+        }
+        return triggerCi(c, run);
+    }
+
+    private UiRunResponse triggerRunner(UiCase c, UiRun run, String baseUrl, String runnerIdOverride) {
+        UiRunner runner;
+        try {
+            String preferred = runnerIdOverride != null && !runnerIdOverride.isBlank()
+                    ? runnerIdOverride : c.getRunnerId();
+            runner = runnerService.resolve(preferred, null);
+        } catch (Exception e) {
+            run.setStatus("FAILED");
+            run.setMessage(e.getMessage());
+            return toRun(runRepository.save(run));
+        }
+        if (runner == null) {
+            run.setStatus("FAILED");
+            run.setMessage("没有在线的 UI Runner，请到「公共资源 → UI Runner 管理」注册或检查心跳");
+            return toRun(runRepository.save(run));
+        }
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("runId", run.getId());
+            payload.put("caseId", c.getId());
+            payload.put("caseName", c.getName());
+            payload.put("browser", c.getBrowser());
+            payload.put("steps", c.getSteps());
+            payload.put("variables", c.getVariables());
+            payload.put("baseUrl", baseUrl);
+            HttpRequest request = HttpRequest.newBuilder(URI.create(runner.getBaseUrl() + "/api/run"))
+                    .timeout(Duration.ofSeconds(15))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(
+                            objectMapper.writeValueAsString(payload), StandardCharsets.UTF_8))
+                    .build();
+            HttpResponse<String> resp = http.send(request,
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                run.setStatus("FAILED");
+                run.setMessage("Runner 受理失败：HTTP " + resp.statusCode());
+                return toRun(runRepository.save(run));
+            }
+            Map<String, Object> body = objectMapper.readValue(resp.body(),
+                    new TypeReference<Map<String, Object>>() {
+                    });
+            Object runnerRunId = body.get("runId");
+            run.setRunnerId(runner.getId());
+            run.setRunnerRunId(runnerRunId == null ? null : String.valueOf(runnerRunId));
+            run.setStatus("TRIGGERED");
+            run.setMessage("已提交到 UI Runner「" + runner.getName() + "」，等待执行");
+        } catch (Exception e) {
+            run.setStatus("FAILED");
+            run.setMessage("Runner 触发失败：" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()));
+        }
+        run.setUpdatedAt(Instant.now());
+        return toRun(runRepository.save(run));
+    }
+
+    private UiRunResponse triggerCi(UiCase c, UiRun run) {
         if (c.getCiWebhook() == null || c.getCiWebhook().isBlank()) {
             run.setMessage("未配置 CI Webhook：请在 CI 中执行该用例，并回调 /api/ui-runs/" + run.getId() + "/callback");
             return toRun(runRepository.save(run));
         }
         try {
             CiPayload payload = new CiPayload(run.getId(), c.getId(), c.getName(), c.getBrowser(),
-                    c.getSteps(), baseUrl, List.of("pulse-ui"));
+                    c.getSteps(), null, List.of("pulse-ui"));
             HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(c.getCiWebhook()))
                     .timeout(Duration.ofSeconds(15))
                     .header("Content-Type", "application/json")
@@ -141,6 +216,60 @@ public class UiTestingService {
         }
         run.setUpdatedAt(Instant.now());
         return toRun(runRepository.save(run));
+    }
+
+    /** 每 5 秒轮询一次 Runner 执行状态，回写步骤结果与附件。 */
+    @Scheduled(fixedDelay = 5_000, initialDelay = 5_000)
+    public void pollRunnerRuns() {
+        List<UiRun> pending = runRepository.findByRunnerRunIdIsNotNullAndStatusIn(
+                List.of("TRIGGERED", "RUNNING"));
+        for (UiRun run : pending) {
+            try {
+                String baseUrl = runnerService.baseUrlOf(run.getRunnerId());
+                if (baseUrl == null) {
+                    run.setStatus("FAILED");
+                    run.setMessage("UI Runner 已被删除");
+                    run.setUpdatedAt(Instant.now());
+                    runRepository.save(run);
+                    continue;
+                }
+                HttpRequest request = HttpRequest.newBuilder(
+                                URI.create(baseUrl + "/api/run/" + run.getRunnerRunId()))
+                        .timeout(Duration.ofSeconds(10)).GET().build();
+                HttpResponse<String> resp = http.send(request,
+                        HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                if (resp.statusCode() == 404) {
+                    run.setStatus("FAILED");
+                    run.setMessage("Runner 中不存在该运行记录（可能已重启）");
+                    run.setUpdatedAt(Instant.now());
+                    runRepository.save(run);
+                    continue;
+                }
+                if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                    continue;
+                }
+                Map<String, Object> body = objectMapper.readValue(resp.body(),
+                        new TypeReference<Map<String, Object>>() {
+                        });
+                String status = String.valueOf(body.get("status"));
+                if (List.of("SUCCESS", "FAILED", "RUNNING").contains(status)) {
+                    run.setStatus(status);
+                }
+                if (body.get("message") != null) {
+                    run.setMessage(String.valueOf(body.get("message")));
+                }
+                if (body.get("steps") != null) {
+                    run.setStepsJson(objectMapper.writeValueAsString(body.get("steps")));
+                }
+                if (body.get("artifacts") != null) {
+                    run.setArtifactsJson(objectMapper.writeValueAsString(body.get("artifacts")));
+                }
+                run.setUpdatedAt(Instant.now());
+                runRepository.save(run);
+            } catch (Exception ignored) {
+                // 网络抖动，下一轮再试
+            }
+        }
     }
 
     /** CI 回调：上报最终结果。 */
@@ -174,10 +303,16 @@ public class UiTestingService {
         return browser == null || browser.isBlank() ? "chrome" : browser.trim().toLowerCase();
     }
 
+    private static String normalizeExecutor(String executor) {
+        return "RUNNER".equalsIgnoreCase(executor == null ? "" : executor.trim()) ? "RUNNER" : "CI";
+    }
+
     private UiCaseResponse toResponse(UiCase c) {
         return new UiCaseResponse(c.getId(), c.getName(), c.getDescription(), c.getBrowser(),
                 c.getSteps(), stepCount(c.getSteps()), c.getCiWebhook(),
                 c.getCiWebhook() != null && !c.getCiWebhook().isBlank(),
+                c.getExecutorType() == null ? "CI" : c.getExecutorType(),
+                c.getRunnerId(), c.getVariables(),
                 c.getCreatedAt(), c.getUpdatedAt());
     }
 
@@ -195,6 +330,20 @@ public class UiTestingService {
 
     private UiRunResponse toRun(UiRun r) {
         return new UiRunResponse(r.getId(), r.getCaseId(), r.getCaseName(), r.getStatus(),
-                r.getTriggerType(), r.getMessage(), r.getCreatedAt(), r.getUpdatedAt());
+                r.getTriggerType(), r.getMessage(), r.getRunnerId(),
+                parseList(r.getStepsJson()), parseList(r.getArtifactsJson()),
+                r.getCreatedAt(), r.getUpdatedAt());
+    }
+
+    private List<Map<String, Object>> parseList(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return objectMapper.readValue(json, new TypeReference<List<Map<String, Object>>>() {
+            });
+        } catch (Exception e) {
+            return List.of();
+        }
     }
 }

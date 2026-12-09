@@ -21,6 +21,9 @@
           <span v-else>-</span>
         </template>
       </el-table-column>
+      <el-table-column label="AI 模型" width="150">
+        <template #default="{ row }">{{ row.model || '-' }}</template>
+      </el-table-column>
       <el-table-column prop="description" label="描述" min-width="180" show-overflow-tooltip />
       <el-table-column label="创建时间" width="170">
         <template #default="{ row }">{{ fmt(row.createdAt) }}</template>
@@ -49,15 +52,20 @@
         <el-form-item label="用户名">
           <el-input v-model="form.username" placeholder="可选" />
         </el-form-item>
-        <el-form-item label="密钥">
+        <el-form-item label="API Key / 密钥">
           <el-input v-model="form.secret" type="password" show-password
-            :placeholder="editing ? '留空表示不修改' : '密码 / Token / API Key'" />
+            :placeholder="editing ? '留空表示不修改' : 'sk-... / 密码 / Token'" />
+          <div v-if="form.credentialType === 'APIKEY'" class="hint">
+            大模型调用会使用这里的 API Key（配合下方 endpoint 与模型）；也可用于接口鉴权。
+          </div>
         </el-form-item>
         <el-form-item label="AI 路径">
           <el-input v-model="form.endpoint" placeholder="AI 凭证用，如 https://api.moonshot.cn/v1/chat/completions（可选）" />
         </el-form-item>
         <el-form-item label="AI 模型">
-          <el-input v-model="form.model" placeholder="如 moonshot-v1-8k（可选）" />
+          <el-input v-model="form.model" placeholder="如 kimi-k2.6（可选）" />
+          <el-button v-if="form.credentialType === 'APIKEY' && !form.endpoint" link type="primary"
+            @click="fillKimi">填入 Kimi 默认配置</el-button>
         </el-form-item>
         <el-form-item label="描述">
           <el-input v-model="form.description" placeholder="可选" />
@@ -87,6 +95,11 @@ const form = reactive({ name: '', credentialType: 'TOKEN', username: '', secret:
 const typeText = (t: string) =>
   (({ BASIC: '账号密码', TOKEN: 'Token', APIKEY: 'API Key', CERT: '证书' }) as Record<string, string>)[t] || t
 const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString('zh-CN', { hour12: false }) : '-')
+
+function fillKimi() {
+  form.endpoint = 'https://api.moonshot.cn/v1/chat/completions'
+  if (!form.model) form.model = 'kimi-k2.6'
+}
 
 function openCreate() {
   editing.value = null
@@ -139,3 +152,12 @@ async function remove(row: CredentialItem) {
 
 onMounted(load)
 </script>
+
+<style scoped>
+.hint {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
+  line-height: 1.7;
+}
+</style>

@@ -196,7 +196,7 @@ public class TestPlanService {
                 }
                 case "API" -> apiTestingService.runCollection(item.getRefId(),
                         new RunCollectionRequest(envId));
-                case "UI" -> uiTestingService.trigger(item.getRefId(), "PLAN", envId);
+                case "UI" -> uiTestingService.trigger(item.getRefId(), "PLAN", envId, null);
                 default -> {
                     // 未知类型忽略
                 }
@@ -213,7 +213,7 @@ public class TestPlanService {
                 apiTestingService.runCollection(item.getRefId(),
                         new RunCollectionRequest(tp.getEnvironmentId()));
             } else if ("UI".equals(item.getItemType())) {
-                uiTestingService.trigger(item.getRefId(), "SCHEDULED", tp.getEnvironmentId());
+                uiTestingService.trigger(item.getRefId(), "SCHEDULED", tp.getEnvironmentId(), null);
             }
         }
     }

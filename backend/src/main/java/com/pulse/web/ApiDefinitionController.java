@@ -3,7 +3,12 @@ package com.pulse.web;
 import com.pulse.dto.ApiTestingDtos.ApiCallResult;
 import com.pulse.dto.ApiTestingDtos.ApiDefinitionRequest;
 import com.pulse.dto.ApiTestingDtos.ApiDefinitionResponse;
+import com.pulse.dto.ApiTestingDtos.ImportRequest;
+import com.pulse.dto.ApiTestingDtos.ImportResult;
+import com.pulse.dto.ApiTestingDtos.PerfGenerateRequest;
+import com.pulse.dto.ApiTestingDtos.PerfGenerateResponse;
 import com.pulse.service.ApiTestingService;
+import com.pulse.service.PerfScenarioService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +29,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ApiDefinitionController {
 
     private final ApiTestingService service;
+    private final PerfScenarioService perfScenarioService;
 
     @GetMapping
     public List<ApiDefinitionResponse> list() {
@@ -54,5 +60,18 @@ public class ApiDefinitionController {
     @PostMapping("/{id}/debug")
     public ApiCallResult debug(@PathVariable String id, @RequestParam(required = false) String environmentId) {
         return service.debug(id, environmentId);
+    }
+
+    /** 由接口生成 Gatling 脚本并自动创建性能场景。 */
+    @PostMapping("/{id}/perf-scenario")
+    public PerfGenerateResponse generatePerfScenario(@PathVariable String id,
+                                                     @RequestBody PerfGenerateRequest req) {
+        return perfScenarioService.generate(id, req);
+    }
+
+    /** 导入 Postman / OpenAPI 3 / Swagger 2（JSON 或 YAML）。 */
+    @PostMapping("/import")
+    public ImportResult importApis(@RequestBody ImportRequest req) {
+        return service.importApis(req);
     }
 }
