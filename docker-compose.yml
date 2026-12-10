@@ -1,22 +1,48 @@
-# Pulse 压测平台本地编排
-# 说明：本机未安装 Docker 时，请改用 README 中的「本地开发」方式直接 mvn / npm 启动。
-# Injector（真实 Gatling 执行器）依赖 Maven 构建镜像，见 injector/README 与阶段二。
+# Pulse 一键部署（单机）
+#
+# 启动：docker compose up -d --build
+# 访问：http://localhost
+#
+# 说明：
+# - 首次启动后，到「公共资源 → Injector 管理」注册 http://injector:8090
+# - 需要 UI 自动化时，到「公共资源 → UI Runner 管理」注册 http://ui-runner:9090
+# - 生产环境请关闭内置调试浏览器（已默认关闭），调试用本地 ui-runner
 services:
+  mysql:
+    image: mysql:8.0
+    container_name: pulse-mysql
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: pulse
+    ports:
+      - "3306:3306"
+    volumes:
+      - pulse-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
   backend:
     build: ./backend
     container_name: pulse-backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/pulse?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: root
+      PULSE_EXECUTOR_TYPE: http-injector
+      PULSE_INJECTOR_URL: http://injector:8090
+      PULSE_REPORT_DIR: /data/reports
+      PULSE_DEBUG_BROWSER_ENABLED: "false"
     ports:
       - "8080:8080"
-    environment:
-      PULSE_EXECUTOR_TYPE: stub
-      SPRING_DATASOURCE_URL: jdbc:h2:file:/data/pulse;MODE=PostgreSQL;AUTO_SERVER=TRUE
     volumes:
-      - pulse-data:/data
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
-      interval: 10s
-      timeout: 3s
-      retries: 10
+      - pulse-reports:/data/reports
+    depends_on:
+      mysql:
+        condition: service_healthy
 
   frontend:
     build: ./frontend
@@ -26,12 +52,25 @@ services:
     depends_on:
       - backend
 
-  # 真实 Injector（阶段二启用，需构建带 Gatling 的镜像）
-  # injector:
-  #   build: ./injector
-  #   container_name: pulse-injector
-  #   ports:
-  #     - "8090:8090"
+  injector:
+    build: ./injector
+    container_name: pulse-injector
+    ports:
+      - "8090:8090"
+    volumes:
+      - injector-runs:/app/runs
+
+  ui-runner:
+    build: ./ui-runner
+    container_name: pulse-ui-runner
+    environment:
+      RUNNER_MODE: playwright
+      HEADLESS: "true"
+      CORS_ORIGINS: http://localhost,http://127.0.0.1
+    ports:
+      - "9090:9090"
 
 volumes:
-  pulse-data:
+  pulse-mysql:
+  pulse-reports:
+  injector-runs:

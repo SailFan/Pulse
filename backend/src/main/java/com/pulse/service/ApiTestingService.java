@@ -56,7 +56,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.mozilla.javascript.Context;
+import org.mozilla.javascript.ContextFactory;
 import org.mozilla.javascript.Scriptable;
+import org.mozilla.javascript.ScriptableObject;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.yaml.snakeyaml.LoaderOptions;
@@ -78,12 +80,39 @@ public class ApiTestingService {
     private final EnvironmentRepository environmentRepository;
     private final ObjectMapper objectMapper;
 
-    private final HttpClient http = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .followRedirects(HttpClient.Redirect.NORMAL)
-            .build();
+    /** 每次运行使用独立 Cookie 会话，避免集合之间串会话。 */
+    private HttpClient newSessionClient() {
+        return HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .cookieHandler(new java.net.CookieManager())
+                .build();
+    }
 
     private static final Pattern VAR_PATTERN = Pattern.compile("\\{\\{\\s*([A-Za-z0-9_.-]+)\\s*}}");
+
+    /** 脚本执行超时（毫秒）。 */
+    private static final long SCRIPT_TIMEOUT_MS = 3_000;
+    private static final ThreadLocal<Long> SCRIPT_DEADLINE = new ThreadLocal<>();
+
+    /** 限制脚本只能使用 JS 标准库，禁止访问 Java 类；并限制执行指令数用于超时。 */
+    private static final ContextFactory SCRIPT_FACTORY = new ContextFactory() {
+        @Override
+        protected Context makeContext() {
+            Context cx = super.makeContext();
+            cx.setInstructionObserverThreshold(10_000);
+            cx.setGenerateObserverCount(true);
+            return cx;
+        }
+
+        @Override
+        protected void observeInstructionCount(Context cx, int instructionCount) {
+            Long deadline = SCRIPT_DEADLINE.get();
+            if (deadline != null && System.currentTimeMillis() > deadline) {
+                throw new Error("脚本执行超时（超过 " + SCRIPT_TIMEOUT_MS + "ms）");
+            }
+        }
+    };
 
     /** 自动归类时跳过的通用路径段。 */
     private static final java.util.Set<String> GENERIC_SEGMENTS = java.util.Set.of(
@@ -91,17 +120,16 @@ public class ApiTestingService {
             "v6", "v7", "v8", "v9");
 
     /** 前置脚本可用的最小 Postman 兼容 API。 */
-    private static final String SCRIPT_PRELUDE = String.join("\n",
-            "var pm = {",
+    private static final String SCRIPT_PRELUDE = String.join("\n",            "var pm = {",
             "  environment: {",
-            "    set: function (k, v) { __vars.put(String(k), (v === undefined || v === null) ? '' : String(v)); },",
+            "    set: function (k, v) { __vars[String(k)] = (v === undefined || v === null) ? '' : String(v); },",
             "    get: function (k) { var v = __vars.get(String(k)); return v === null ? undefined : String(v); },",
-            "    unset: function (k) { __vars.remove(String(k)); },",
-            "    has: function (k) { return __vars.containsKey(String(k)); }",
+            "    unset: function (k) { delete __vars[String(k)]; },",
+            "    has: function (k) { return Object.prototype.hasOwnProperty.call(__vars, String(k)); }",
             "  },",
             "  variables: {",
-            "    set: function (k, v) { __vars.put(String(k), (v === undefined || v === null) ? '' : String(v)); },",
-            "    get: function (k) { var v = __vars.get(String(k)); return v === null ? undefined : String(v); }",
+            "    set: function (k, v) { __vars[String(k)] = (v === undefined || v === null) ? '' : String(v); },",
+            "    get: function (k) { var v = __vars[String(k)]; return v === undefined ? undefined : String(v); }",
             "  }",
             "};",
             "var postman = {",
@@ -287,6 +315,7 @@ public class ApiTestingService {
         Map<String, String> envPersist = new LinkedHashMap<>();
         long start = System.currentTimeMillis();
         List<ApiCallResult> results = new ArrayList<>();
+        HttpClient session = newSessionClient();
         for (ApiCollectionItem item : items) {
             ApiDefinition d = definitionRepository.findById(item.getApiId()).orElse(null);
             if (d == null) {
@@ -294,7 +323,7 @@ public class ApiTestingService {
                         "接口定义已被删除", null, new LinkedHashMap<>(), new LinkedHashMap<>(vars), List.of()));
                 continue;
             }
-            results.add(execute(resolveBaseUrl(env, d, baseUrl),
+            results.add(execute(session, resolveBaseUrl(env, d, baseUrl),
                     resolveHeaders(env, d), d, vars, envPersist));
         }
         persistEnvVars(env, envPersist);
@@ -508,7 +537,8 @@ public class ApiTestingService {
                 ? new LinkedHashMap<>()
                 : new LinkedHashMap<>(parseFlatJson(env.getVariables()));
         Map<String, String> envPersist = new LinkedHashMap<>();
-        ApiCallResult result = execute(resolveBaseUrl(env, d, env == null ? "" : env.getBaseUrl()),
+        ApiCallResult result = execute(newSessionClient(),
+                resolveBaseUrl(env, d, env == null ? "" : env.getBaseUrl()),
                 resolveHeaders(env, d), d, vars, envPersist);
         persistEnvVars(env, envPersist);
         return result;
@@ -1107,7 +1137,7 @@ public class ApiTestingService {
     // ---------------------------------------------------------------- 内部
 
     /** 执行一次请求：前置脚本 -> 变量替换 -> 发送 -> 响应提取。 */
-    private ApiCallResult execute(String baseUrl, String envHeaders, ApiDefinition d,
+    private ApiCallResult execute(HttpClient client, String baseUrl, String envHeaders, ApiDefinition d,
                                   Map<String, String> vars, Map<String, String> envPersist) {
         String method = normalizeMethod(d.getMethod());
         try {
@@ -1135,7 +1165,7 @@ public class ApiTestingService {
                     ? HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)
                     : HttpRequest.BodyPublishers.noBody();
             builder.method(method, publisher);
-            HttpResponse<String> resp = http.send(builder.build(),
+            HttpResponse<String> resp = client.send(builder.build(),
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             int duration = (int) (System.currentTimeMillis() - start);
             boolean ok = resp.statusCode() >= 200 && resp.statusCode() < 300;
@@ -1270,20 +1300,37 @@ public class ApiTestingService {
         return current;
     }
 
-    /** 执行前置脚本（Rhino，ES5 兼容），pm.environment.set 会写入变量表。 */
+    /** 执行前置脚本：安全沙箱（无 Java 访问）+ 3 秒超时。 */
     private void runPreRequestScript(String script, Map<String, String> vars) {
         if (script == null || script.isBlank()) {
             return;
         }
-        Context cx = Context.enter();
+        SCRIPT_DEADLINE.set(System.currentTimeMillis() + SCRIPT_TIMEOUT_MS);
+        Context cx = SCRIPT_FACTORY.enterContext();
         try {
             cx.setOptimizationLevel(-1);
             cx.setLanguageVersion(Context.VERSION_ES6);
-            Scriptable scope = cx.initStandardObjects();
-            scope.put("__vars", scope, Context.javaToJS(vars, scope));
+            cx.setClassShutter(className -> false);
+            Scriptable scope = cx.initSafeStandardObjects();
+            // 用纯 JS 对象承载变量，避免暴露 Java Map（ClassShutter 会拦截）
+            Scriptable varsObj = cx.newObject(scope);
+            for (Map.Entry<String, String> e : vars.entrySet()) {
+                ScriptableObject.putProperty(varsObj, e.getKey(), e.getValue());
+            }
+            scope.put("__vars", scope, varsObj);
             cx.evaluateString(scope, SCRIPT_PRELUDE, "pulse-prelude", 1, null);
             cx.evaluateString(scope, script, "pulse-pre-request", 1, null);
+            for (Object id : varsObj.getIds()) {
+                String key = String.valueOf(id);
+                Object value = ScriptableObject.getProperty(varsObj, key);
+                if (value != Scriptable.NOT_FOUND) {
+                    vars.put(key, Context.toString(value));
+                }
+            }
+        } catch (Error e) {
+            throw new IllegalStateException(e.getMessage() == null ? "脚本执行失败" : e.getMessage());
         } finally {
+            SCRIPT_DEADLINE.remove();
             Context.exit();
         }
     }

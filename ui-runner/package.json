@@ -5,10 +5,9 @@
   "description": "Pulse UI 自动化执行节点（Playwright）",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "start:mock": "set RUNNER_MODE=mock&& node server.js"
+    "start": "node server.js"
   },
-  "optionalDependencies": {
-    "playwright": "^1.49.0"
+  "dependencies": {
+    "playwright": "1.49.0"
   }
 }

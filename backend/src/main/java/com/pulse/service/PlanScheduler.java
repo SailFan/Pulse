@@ -49,6 +49,15 @@ public class PlanScheduler {
                 if (!running.add(tp.getId())) {
                     continue;
                 }
+                // 多实例防重：原子抢占“上次触发时间”，抢到才执行
+                Instant expected = tp.getLastTriggeredAt();
+                int claimed = expected == null
+                        ? testPlanRepository.claimIfNeverTriggered(tp.getId(), now)
+                        : testPlanRepository.claimIfUnchanged(tp.getId(), now, expected);
+                if (claimed == 0) {
+                    running.remove(tp.getId());
+                    continue;
+                }
                 try {
                     testPlanService.runScheduled(tp);
                     log.info("定时任务已触发：{}（cron={}）", tp.getName(), tp.getScheduleCron());
@@ -57,8 +66,6 @@ public class PlanScheduler {
                 } finally {
                     running.remove(tp.getId());
                 }
-                tp.setLastTriggeredAt(Instant.now());
-                testPlanRepository.save(tp);
             } catch (Exception e) {
                 log.warn("Cron 解析失败：plan={}, cron={}, err={}",
                         tp.getId(), tp.getScheduleCron(), e.getMessage());
